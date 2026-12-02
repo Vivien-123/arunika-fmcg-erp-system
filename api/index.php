@@ -63,10 +63,11 @@ try {
     $response->send();
     $kernel->terminate($request, $response);
 } catch (Throwable $exception) {
+    error_log('[Arunika ERP Fatal] ' . get_class($exception) . ': ' . $exception->getMessage());
     http_response_code(500);
     header('Content-Type: application/json; charset=UTF-8');
     echo json_encode([
-        'error' => get_class($exception),
-        'message' => $exception->getMessage(),
+        'error' => 'Internal Server Error',
+        'message' => 'Terjadi kesalahan pada server. Silakan coba lagi.',
     ], JSON_UNESCAPED_SLASHES);
 }

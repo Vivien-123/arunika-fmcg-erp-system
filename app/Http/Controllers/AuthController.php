@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use App\Models\AuditLog;
 use App\Models\User;
 
@@ -21,11 +23,20 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $credentials = $request->validate([
-            'username' => 'required|string',
-            'password' => 'required|string',
+            'username' => 'required|string|max:150',
+            'password' => 'required|string|max:200',
         ]);
 
-        $input = $credentials['username'];
+        $input = trim($credentials['username']);
+        $throttleKey = Str::lower($input) . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            return back()
+                ->withErrors(['username' => "Terlalu banyak percobaan login gagal. Coba lagi dalam {$seconds} detik."])
+                ->onlyInput('username');
+        }
+
         $field = filter_var($input, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
 
         $attempt = Auth::attempt(
@@ -34,6 +45,7 @@ class AuthController extends Controller
         );
 
         if ($attempt) {
+            RateLimiter::clear($throttleKey);
             $request->session()->regenerate();
 
             $user   = Auth::user();
@@ -55,6 +67,8 @@ class AuthController extends Controller
 
             return redirect()->intended(route('home'));
         }
+
+        RateLimiter::hit($throttleKey, 60);
 
         return back()
             ->withErrors(['username' => 'Username atau password salah.'])

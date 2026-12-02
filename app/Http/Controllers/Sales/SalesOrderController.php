@@ -253,7 +253,7 @@ class SalesOrderController extends Controller
                 'available'      => max(0, $customer->credit_limit - $exposure),
             ]);
         } catch (\Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 404);
+            return response()->json(['error' => 'Pelanggan tidak ditemukan.'], 404);
         }
     }
 }

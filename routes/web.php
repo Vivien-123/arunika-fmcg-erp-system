@@ -24,8 +24,9 @@ Route::middleware(['auth'])->group(function () {
     // Ganti password akun sendiri (semua user yang login, termasuk Owner)
     Route::post('/account/password', [AuthController::class, 'updatePassword'])->name('account.password.update');
 
-    // Wireframes S-01–S-18 (M3-W1-01)
-    Route::get('/wireframes', fn() => view('wireframes.index'))->name('wireframes');
+    // Wireframes S-01–S-18 (M3-W1-01) — hanya Owner & MasterAdmin
+    Route::get('/wireframes', fn() => view('wireframes.index'))
+        ->name('wireframes')->middleware('role:Owner,MasterAdmin');
 
     // ── Employees (M3) ────────────────────────────────────────────────
     // Profil milik user yang login (semua role boleh) — harus di atas /employees/{id}
@@ -41,7 +42,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/employees/{id}/toggle-status', [EmployeeController::class, 'toggleStatus'])
          ->name('employees.toggleStatus')->middleware('role:HR,MasterAdmin');
     Route::post('/employees/validate-signoff', [EmployeeController::class, 'validateSignOff'])
-         ->name('employees.validateSignOff');
+         ->name('employees.validateSignOff')->middleware('role:Warehouse,HR,MasterAdmin');
 
     // ── Reporting / Audit (M3-W3-04 · F-21 · S-18) ───────────────────────
     // Audit trail hanya untuk MasterAdmin & Owner (portal user lain tidak punya akses).
@@ -54,6 +55,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Operational Dashboard (F-20, S-17, SR-19) ──────────────────────
+    Route::middleware('role:Finance,HR,Owner,MasterAdmin')->group(function () {
     Route::get('/reporting/dashboard', function () {
         $stocks      = \App\Models\OpeningStock::with('product')->orderBy('variant_sku')->get();
         $totalOnHand = $stocks->sum('company_total');
@@ -128,6 +130,7 @@ Route::middleware(['auth'])->group(function () {
             fclose($out);
         }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     })->name('reporting.dashboard.export');
+    });
 
     // ── Master Admin & Business Rules (SR-01..SR-22) ──────────────────
     Route::get('/admin/business-rules', function () {
@@ -157,7 +160,7 @@ Route::middleware(['auth'])->group(function () {
         ];
         $userAccounts = \App\Models\User::with('employee')->orderBy('role')->get();
         return view('admin.business-rules', compact('businessRules','userAccounts'));
-    })->name('admin.business-rules');
+    })->name('admin.business-rules')->middleware('role:MasterAdmin');
 
     // Catat alasan perubahan business rule ke audit trail (dipakai modal Confirm)
     Route::post('/admin/business-rules/{ruleId}/note', function (\Illuminate\Http\Request $request, string $ruleId) {
@@ -189,7 +192,7 @@ Route::middleware(['auth'])->group(function () {
         $whJkt = $stocks->sum('wh_jkt_on_hand');
         $hubBdg = $stocks->sum('hub_bdg_on_hand');
         return view('inventory.stock', compact('stocks','lots','warehouses','totalOnHand','stockValue','whJkt','hubBdg'));
-    })->name('inventory.stock');
+    })->name('inventory.stock')->middleware('role:Warehouse,Purchase,Owner,MasterAdmin');
 
     // ── Integration Testing Monitor (T-01..T-36) ─────────────────────
     Route::get('/reporting/testing', function () {
@@ -266,30 +269,41 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/customers/{id}/update',          [CustomerController::class, 'update'])->name('customers.update');
         });
 
-        Route::middleware('role:Sales,Owner,MasterAdmin')->group(function () {
-            Route::get('/orders',                          [SalesOrderController::class, 'index'])->name('orders.index');
+        // Sales write actions (create/confirm/cancel) — Sales & MasterAdmin
+        // Catatan: /orders/create wajib di atas /orders/{id} agar tidak tertangkap parameter {id}
+        Route::middleware('role:Sales,MasterAdmin')->group(function () {
             Route::get('/orders/create',                   [SalesOrderController::class, 'create'])->name('orders.create');
             Route::post('/orders',                         [SalesOrderController::class, 'store'])->name('orders.store');
-            Route::get('/orders/{id}',                     [SalesOrderController::class, 'show'])->name('orders.show');
             Route::post('/orders/{id}/confirm',            [SalesOrderController::class, 'confirm'])->name('orders.confirm');
             Route::post('/orders/{id}/cancel',             [SalesOrderController::class, 'cancel'])->name('orders.cancel');
+        });
+        // Sales read actions — Sales, Finance (untuk review & approve diskon SR-08), Owner, MasterAdmin
+        Route::middleware('role:Sales,Finance,Owner,MasterAdmin')->group(function () {
+            Route::get('/orders',                          [SalesOrderController::class, 'index'])->name('orders.index');
+            Route::get('/orders/{id}',                     [SalesOrderController::class, 'show'])->name('orders.show');
             Route::get('/api/credit/{customerId}',         [SalesOrderController::class, 'creditExposure'])->name('api.credit');
         });
-        Route::middleware('role:Finance,Owner,MasterAdmin')->group(function () {
+        Route::middleware('role:Finance,MasterAdmin')->group(function () {
             Route::post('/orders/{id}/approve-discount',   [SalesOrderController::class, 'approveDiscount'])->name('orders.approve-discount');
             Route::post('/orders/{id}/reject-discount',    [SalesOrderController::class, 'rejectDiscount'])->name('orders.reject-discount');
         });
     });
 
     // ── Purchase Orders (M2 · F-11 · S-08 · T-05, T-15, T-16) ───────────
-    Route::prefix('purchase')->name('purchase.')->middleware('role:Purchase,Owner,Finance,MasterAdmin')->group(function () {
-        Route::get('/orders', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'index'])->name('orders.index');
-        Route::get('/orders/create', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'create'])->name('orders.create');
-        Route::post('/orders', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'store'])->name('orders.store');
-        Route::get('/orders/{id}', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'show'])->name('orders.show');
-        Route::post('/orders/{id}/confirm', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'confirm'])->name('orders.confirm');
-        Route::post('/orders/{id}/cancel', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'cancel'])->name('orders.cancel');
-        Route::get('/orders/{id}/receipt/create', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'createReceipt'])->name('orders.receipt.create');
+    Route::prefix('purchase')->name('purchase.')->group(function () {
+        // Purchase write actions — khusus Purchase & MasterAdmin (Finance hanya read-only untuk 3-way match)
+        // Catatan: /orders/create wajib di atas /orders/{id}
+        Route::middleware('role:Purchase,MasterAdmin')->group(function () {
+            Route::get('/orders/create', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'create'])->name('orders.create');
+            Route::post('/orders', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'store'])->name('orders.store');
+            Route::post('/orders/{id}/confirm', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'confirm'])->name('orders.confirm');
+            Route::post('/orders/{id}/cancel', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'cancel'])->name('orders.cancel');
+            Route::get('/orders/{id}/receipt/create', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'createReceipt'])->name('orders.receipt.create');
+        });
+        Route::middleware('role:Purchase,Owner,Finance,MasterAdmin')->group(function () {
+            Route::get('/orders', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'index'])->name('orders.index');
+            Route::get('/orders/{id}', [\App\Http\Controllers\Purchase\PurchaseOrderController::class, 'show'])->name('orders.show');
+        });
     });
 
     Route::prefix('inventory')->name('inventory.')->group(function () {
@@ -304,8 +318,12 @@ Route::middleware(['auth'])->group(function () {
 
         Route::middleware('role:Warehouse,Purchase,Owner,MasterAdmin')->group(function () {
             Route::get('/receipts', [\App\Http\Controllers\Inventory\ReceiptController::class, 'index'])->name('receipts.index');
-            Route::post('/receipts', [\App\Http\Controllers\Inventory\ReceiptController::class, 'store'])->name('receipts.store');
             Route::get('/receipts/{id}', [\App\Http\Controllers\Inventory\ReceiptController::class, 'show'])->name('receipts.show');
+        });
+        Route::middleware('role:Warehouse,Purchase,MasterAdmin')->group(function () {
+            Route::post('/receipts', [\App\Http\Controllers\Inventory\ReceiptController::class, 'store'])->name('receipts.store');
+        });
+        Route::middleware('role:Warehouse,MasterAdmin')->group(function () {
             Route::post('/receipts/{id}/validate', [\App\Http\Controllers\Inventory\ReceiptController::class, 'validateReceipt'])->name('receipts.validate');
         });
 
