@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use App\Models\AuditLog;
+use App\Models\User;
 
 class AuthController extends Controller
 {
@@ -85,5 +87,75 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('login');
+    }
+
+    /**
+     * Ganti password akun yang sedang login (berlaku untuk seluruh role, termasuk Owner).
+     */
+    public function updatePassword(Request $request)
+    {
+        $request->validate([
+            'current_password' => 'required|string',
+            'new_password'     => 'required|string|min:6|confirmed',
+        ], [
+            'current_password.required' => 'Password saat ini wajib diisi.',
+            'new_password.required'     => 'Password baru wajib diisi.',
+            'new_password.min'          => 'Password baru minimal 6 karakter.',
+            'new_password.confirmed'    => 'Konfirmasi password baru tidak cocok.',
+        ]);
+
+        /** @var User $user */
+        $user = Auth::user();
+
+        if (!Hash::check($request->current_password, $user->password)) {
+            return back()->withErrors(['current_password' => 'Password saat ini tidak sesuai.']);
+        }
+
+        $user->password = $request->new_password;
+        $user->save();
+
+        $actor = $user->username ?? $user->email;
+        AuditLog::record(
+            'access_control',
+            $actor,
+            'password_changed',
+            $actor,
+            "User [{$actor}] mengganti password akunnya sendiri."
+        );
+
+        return back()->with('success', "Password akun {$actor} berhasil diperbarui.");
+    }
+
+    /**
+     * Ganti password user mana saja (khusus MasterAdmin).
+     */
+    public function adminUpdatePassword(Request $request, int $id)
+    {
+        if (!Auth::user()?->isMasterAdmin()) {
+            abort(403, 'Hanya Master Admin yang dapat mengubah password akun pengguna lain.');
+        }
+
+        $request->validate([
+            'new_password' => 'required|string|min:6|confirmed',
+        ], [
+            'new_password.required'  => 'Password baru wajib diisi.',
+            'new_password.min'       => 'Password baru minimal 6 karakter.',
+            'new_password.confirmed' => 'Konfirmasi password baru tidak cocok.',
+        ]);
+
+        $target = User::findOrFail($id);
+        $target->password = $request->new_password;
+        $target->save();
+
+        $actor = Auth::user()->username ?? Auth::user()->email;
+        AuditLog::record(
+            'access_control',
+            $target->username ?? $target->email,
+            'password_reset',
+            $actor,
+            "MasterAdmin [{$actor}] memperbarui password akun [{$target->username}]."
+        );
+
+        return back()->with('success', "Password untuk akun {$target->username} berhasil diperbarui.");
     }
 }

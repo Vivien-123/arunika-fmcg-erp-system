@@ -32,8 +32,12 @@ class EnsureWritable
             return $next($request);
         }
 
-        // Pengecualian: keluar dari aplikasi harus tetap bisa.
-        if ($request->is('logout') || $request->routeIs('logout')) {
+        // Pengecualian: keluar dari aplikasi dan ganti password sendiri harus tetap bisa.
+        if (
+            $request->is('logout')
+            || $request->routeIs('logout')
+            || $request->routeIs('account.password.update')
+        ) {
             return $next($request);
         }
 

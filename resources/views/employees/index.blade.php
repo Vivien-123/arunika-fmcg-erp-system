@@ -47,6 +47,12 @@
 @endif
 {{-- Spacer --}}
 <span class="flex-1"></span>
+@if(auth()->user()->isHR() || auth()->user()->isMasterAdmin())
+<button type="button" onclick="openAddEmpModal()"
+        class="flex items-center gap-1.5 bg-[#018B91] hover:bg-[#017A7F] text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow transition">
+    + Tambah Pegawai
+</button>
+@endif
 {{-- Filter button --}}
 <button onclick="openEmpFilterModal()"
         class="flex items-center gap-1.5 bg-[#714B67] hover:bg-[#5c3d56] text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow transition">
@@ -277,6 +283,148 @@
     </div>
 </div>
 
+@if(auth()->user()->isHR() || auth()->user()->isMasterAdmin())
+{{-- ══ ADD EMPLOYEE MODAL ══ --}}
+<div id="addEmpModal"
+     class="fixed inset-0 z-50 hidden items-center justify-center p-4"
+     onclick="if(event.target===this)closeAddEmpModal()">
+    <div class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
+    <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" style="animation:modalIn .2s ease-out">
+
+        <div class="bg-gradient-to-r from-[#714B67] to-[#4a2e47] px-6 py-4 rounded-t-2xl flex items-center justify-between sticky top-0 z-10">
+            <h2 class="text-white font-bold text-sm">+ Tambah Pegawai Baru</h2>
+            <button type="button" onclick="closeAddEmpModal()"
+                    class="w-8 h-8 flex items-center justify-center rounded-lg bg-white/20 hover:bg-white/30 text-white transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <form method="POST" action="{{ route('employees.store') }}" class="px-6 py-5 space-y-4">
+            @csrf
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Nama Lengkap <span class="text-red-500">*</span></label>
+                    <input type="text" name="name" value="{{ old('name') }}" required placeholder="Contoh: Budi Santoso"
+                           class="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#714B67]/30 focus:border-[#714B67]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Departemen <span class="text-red-500">*</span></label>
+                    <select name="department_id" required
+                            class="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#714B67]/30 focus:border-[#714B67]">
+                        @foreach($departments as $d)
+                        <option value="{{ $d->dept_id }}" @selected(old('department_id')===$d->dept_id)>{{ $d->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Jabatan <span class="text-red-500">*</span></label>
+                    <input type="text" name="job_title" value="{{ old('job_title') }}" required placeholder="Contoh: Staf Gudang"
+                           class="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#714B67]/30 focus:border-[#714B67]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Lokasi <span class="text-red-500">*</span></label>
+                    <select name="location" required
+                            class="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#714B67]/30 focus:border-[#714B67]">
+                        <option value="WH-JKT" @selected(old('location')==='WH-JKT')>WH-JKT</option>
+                        <option value="HUB-BDG" @selected(old('location')==='HUB-BDG')>HUB-BDG</option>
+                        <option value="JKT" @selected(old('location')==='JKT')>JKT</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Status <span class="text-red-500">*</span></label>
+                    <select name="status" required
+                            class="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#714B67]/30 focus:border-[#714B67]">
+                        <option value="Aktif" @selected(old('status','Aktif')==='Aktif')>Aktif</option>
+                        <option value="Nonaktif" @selected(old('status')==='Nonaktif')>Nonaktif</option>
+                    </select>
+                </div>
+            </div>
+
+            {{-- Pemetaan Akun User (SR-18: Employee terpisah dari User Account) --}}
+            <div class="border-t border-gray-100 pt-3 space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Pemetaan Akun Login (SR-18)</label>
+                    <select name="account_mode" id="accountModeSelect" onchange="toggleAccountFields(this.value)"
+                            class="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#714B67]/30 focus:border-[#714B67]">
+                        <option value="none" @selected(old('account_mode','none')==='none')>Belum ditautkan ke akun login</option>
+                        @if(isset($unmappedUsers) && $unmappedUsers->isNotEmpty())
+                        <option value="existing" @selected(old('account_mode')==='existing')>Tautkan ke akun user yang sudah ada</option>
+                        @endif
+                        <option value="new" @selected(old('account_mode')==='new')>Buat akun login baru sekaligus</option>
+                    </select>
+                </div>
+
+                <div id="existingAccountBox" class="hidden">
+                    <label class="block text-xs font-semibold text-gray-600 mb-1">Pilih Akun User</label>
+                    <select name="mapped_user_id"
+                            class="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#714B67]/30 focus:border-[#714B67]">
+                        <option value="">— Pilih Akun —</option>
+                        @foreach($unmappedUsers ?? [] as $u)
+                        <option value="{{ $u->id }}" @selected(old('mapped_user_id')==$u->id)>{{ $u->username }} ({{ $u->role }})</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div id="newAccountBox" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-600 mb-1">Username <span class="text-red-500">*</span></label>
+                        <input type="text" name="new_username" value="{{ old('new_username') }}" placeholder="contoh: budi_wh"
+                               class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-600 mb-1">Role <span class="text-red-500">*</span></label>
+                        <select name="new_role" class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                            @foreach(['Warehouse','Sales','Purchase','Finance','HR','Owner'] as $r)
+                            <option value="{{ $r }}" @selected(old('new_role')===$r)>{{ $r }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-600 mb-1">Email Login <span class="text-red-500">*</span></label>
+                        <input type="email" name="new_email" value="{{ old('new_email') }}" placeholder="budi@arunika.test"
+                               class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-gray-600 mb-1">Password Awal <span class="text-red-500">*</span></label>
+                        <input type="password" name="new_password" minlength="6" placeholder="Min. 6 karakter"
+                               class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                    </div>
+                </div>
+            </div>
+
+            @if(auth()->user()->isHR())
+            {{-- SR-15: Data privat hanya muncul untuk HR --}}
+            <div class="border-t border-gray-100 pt-3 space-y-2">
+                <p class="text-[11px] font-semibold text-purple-700">🔒 Data Privat Karyawan (Opsional · Khusus HR)</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input type="email" name="personal_email" value="{{ old('personal_email') }}" placeholder="Email pribadi"
+                           class="border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
+                    <input type="text" name="private_phone" value="{{ old('private_phone') }}" placeholder="No. HP pribadi"
+                           class="border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
+                    <input type="text" name="emergency_contact" value="{{ old('emergency_contact') }}" placeholder="Kontak darurat"
+                           class="border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
+                </div>
+            </div>
+            @endif
+
+            <div class="border-t border-gray-100 pt-4 flex justify-end gap-2">
+                <button type="button" onclick="closeAddEmpModal()"
+                        class="px-4 py-2 text-xs font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">
+                    Batal
+                </button>
+                <button type="submit"
+                        class="px-5 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#714B67] to-[#4a2e47] rounded-xl hover:opacity-90 shadow-sm">
+                    Simpan Pegawai
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+
 <style>
 @keyframes modalIn {
     from { opacity:0; transform:scale(.95) translateY(-6px); }
@@ -294,7 +442,29 @@ function closeEmpFilterModal(){
     m.classList.add('hidden'); m.classList.remove('flex');
     document.body.style.overflow='';
 }
-document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeEmpFilterModal(); });
+function openAddEmpModal(){
+    const m=document.getElementById('addEmpModal');
+    if(!m) return;
+    m.classList.remove('hidden'); m.classList.add('flex');
+    document.body.style.overflow='hidden';
+    const sel = document.getElementById('accountModeSelect');
+    if(sel) toggleAccountFields(sel.value);
+}
+function closeAddEmpModal(){
+    const m=document.getElementById('addEmpModal');
+    if(!m) return;
+    m.classList.add('hidden'); m.classList.remove('flex');
+    document.body.style.overflow='';
+}
+function toggleAccountFields(mode){
+    const ex = document.getElementById('existingAccountBox');
+    const nw = document.getElementById('newAccountBox');
+    if(ex) ex.classList.toggle('hidden', mode !== 'existing');
+    if(nw) nw.classList.toggle('hidden', mode !== 'new');
+}
+document.addEventListener('keydown',e=>{
+    if(e.key==='Escape') { closeEmpFilterModal(); closeAddEmpModal(); }
+});
 
 function quickDeptFilter(deptId){
     const url=new URL(window.location.href);

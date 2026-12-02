@@ -59,7 +59,7 @@
                 </div>
                 <div>
                     <label class="text-[10px] text-gray-400">Unit Cost (Rp)</label>
-                    <input name="return_lines[{{ $i }}][unit_cost]" type="number" value="0"
+                    <input name="return_lines[{{ $i }}][unit_cost]" type="number" value="{{ $standardCosts[$item->variant_sku] ?? 0 }}"
                            class="w-full mt-1 text-xs border border-gray-200 rounded-lg px-2 py-1.5">
                 </div>
             </div>

@@ -75,6 +75,7 @@ class LeadController extends Controller
 
         return view('sales.leads.show', [
             'lead'        => $lead,
+            'customers'   => Customer::orderBy('name')->get(),
             'auditTrail'  => $auditTrail,
             'relatedDocs' => $relatedDocs,
         ]);

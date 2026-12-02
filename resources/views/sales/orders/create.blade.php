@@ -23,25 +23,32 @@
 
     <form method="POST" action="{{ route('sales.orders.store') }}" id="so-form">
     @csrf
+    @if(!empty($leadId))
+    <input type="hidden" name="lead_id" value="{{ $leadId }}">
+    @endif
 
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden">
 
         {{-- ① Title --}}
         <div class="px-5 py-4 border-b bg-gray-50">
             <h1 class="text-lg font-bold text-gray-800 mt-0.5">① Quotation Baru</h1>
-            <p class="text-xs text-gray-500">② Status: <span class="font-semibold">Draft</span></p>
+            <p class="text-xs text-gray-500">② Status: <span class="font-semibold">Draft</span>@if(!empty($leadId)) · Dari Opportunity <span class="mono font-semibold text-[#714B67]">{{ $leadId }}</span>@endif</p>
         </div>
 
         {{-- ③ Header fields --}}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 px-5 py-4 border-b">
             <div>
-                <label class="block text-xs text-gray-500 mb-0.5">Customer <span class="text-red-500">*</span></label>
+                <div class="flex items-center justify-between mb-0.5">
+                    <label class="block text-xs text-gray-500">Customer <span class="text-red-500">*</span></label>
+                    <button type="button" onclick="openQuickCustomerModal('customer_id', true)"
+                            class="text-[11px] font-semibold text-[#018B91] hover:underline">+ Pelanggan Baru</button>
+                </div>
                 <select name="customer_id" id="customer_id" required
                         class="w-full border rounded px-2 py-2 text-sm focus:ring-2 focus:ring-[#714B67] focus:outline-none"
                         onchange="loadCreditExposure(this.value)">
                     <option value="">— Pilih Pelanggan —</option>
                     @foreach($customers as $c)
-                    <option value="{{ $c->id }}" data-limit="{{ $c->credit_limit }}">
+                    <option value="{{ $c->id }}" data-limit="{{ $c->credit_limit }}" @selected(($selectedCustomerId ?? '') === $c->id)>
                         {{ $c->id }} — {{ $c->name }} (Limit: Rp{{ number_format($c->credit_limit) }})
                     </option>
                     @endforeach
@@ -157,7 +164,7 @@ function addLine() {
                onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-16 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none"></td>
         <td class="pr-2 py-1"><input type="number" name="lines[${i}][unit_price]" id="price-${i}" min="0" value="0" required
                onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-24 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none"></td>
-        <td class="pr-2 py-1"><input type="number" name="lines[${i}][discount_percent]" id="disc-${i}" min="0" max="100" step="0.01" value="0"
+        <td class="pr-2 py-1"><input type="number" name="lines[${i}][discount_percent]" id="disc-${i}" min="0" max="15" step="0.01" value="0"
                onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-16 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none">
                <span id="disc-warn-${i}" class="hidden text-xs text-yellow-600 ml-1">▲ Butuh Approval</span>
         </td>
@@ -234,5 +241,9 @@ function loadCreditExposure(customerId) {
 
 // Add one blank line on load
 addLine();
+if (document.getElementById('customer_id')?.value) {
+    loadCreditExposure(document.getElementById('customer_id').value);
+}
 </script>
+@include('sales.customers._quick_create_modal')
 @endsection

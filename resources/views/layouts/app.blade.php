@@ -156,6 +156,10 @@
                         Audit Log
                     </a>
                     @endif
+                    <button type="button" onclick="openChangePasswordModal()" class="flex items-center gap-2.5 px-4 py-2.5 text-gray-600 hover:bg-gray-50 transition text-xs w-full text-left">
+                        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                        Ganti Password
+                    </button>
                 </div>
                 <div class="border-t border-gray-100 py-1">
                     <form method="POST" action="{{ route('logout') }}">
@@ -189,7 +193,8 @@
 
         // Detect active top-level module from URL
         $moduleFromPath = null;
-        if (str_starts_with($currentPath, 'sales'))       $moduleFromPath = 'Sales';
+        if (str_starts_with($currentPath, 'sales/customers') && $role === 'Finance') $moduleFromPath = 'Accounting';
+        elseif (str_starts_with($currentPath, 'sales'))       $moduleFromPath = 'Sales';
         elseif (str_starts_with($currentPath, 'crm'))     $moduleFromPath = 'Sales'; // CRM under Sales sidebar
         elseif (str_starts_with($currentPath, 'purchase'))$moduleFromPath = 'Purchase';
         elseif (str_starts_with($currentPath, 'inventory'))$moduleFromPath = 'Inventory';
@@ -205,9 +210,10 @@
             'Sales' => [
                 'title' => 'Sales & CRM',
                 'items' => [
-                    ['label'=>'Sales Orders',   'url'=>route('sales.orders.index'),  'match'=>'sales/orders'],
-                    ['label'=>'Buat Quotation', 'url'=>route('sales.orders.create'), 'match'=>'sales/orders/create'],
-                    ['label'=>'CRM Pipeline',   'url'=>route('crm.leads.index'),     'match'=>'crm/leads'],
+                    ['label'=>'Sales Orders',   'url'=>route('sales.orders.index'),    'match'=>'sales/orders'],
+                    ['label'=>'Buat Quotation', 'url'=>route('sales.orders.create'),   'match'=>'sales/orders/create'],
+                    ['label'=>'CRM Pipeline',   'url'=>route('crm.leads.index'),       'match'=>'crm/leads'],
+                    ['label'=>'Pelanggan',      'url'=>route('sales.customers.index'), 'match'=>'sales/customers'],
                 ],
             ],
             'Purchase' => [
@@ -233,6 +239,7 @@
                     ['label'=>'Vendor Bills',      'url'=>route('accounting.bills.index'),    'match'=>'accounting/bills'],
                     ['label'=>'General Ledger',    'url'=>route('accounting.ledger.index'),   'match'=>'accounting/ledger'],
                     ['label'=>'Chart of Accounts', 'url'=>route('accounting.coa.index'),      'match'=>'accounting/coa'],
+                    ['label'=>'Pelanggan (Kredit)','url'=>route('sales.customers.index'),     'match'=>'sales/customers'],
                 ],
             ],
             'Employees' => [
@@ -389,10 +396,52 @@
     </div>
 </div>
 
+@auth
+{{-- Modal Ganti Password (untuk semua user yang login) --}}
+<div id="changePasswordModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4"
+     onclick="if(event.target===this)closeChangePasswordModal()">
+    <div class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
+    <div class="relative bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+        <div class="bg-[#714B67] px-5 py-3.5 flex items-center justify-between">
+            <h3 class="text-white text-sm font-semibold">Ganti Password — {{ auth()->user()->username }}</h3>
+            <button type="button" onclick="closeChangePasswordModal()" class="text-white/80 hover:text-white text-lg leading-none">×</button>
+        </div>
+        <form method="POST" action="{{ route('account.password.update') }}" class="p-5 space-y-3">
+            @csrf
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Password Saat Ini <span class="text-red-500">*</span></label>
+                <input type="password" name="current_password" required class="form-input w-full text-xs" autocomplete="current-password">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Password Baru <span class="text-red-500">*</span></label>
+                <input type="password" name="new_password" required minlength="6" placeholder="Minimal 6 karakter" class="form-input w-full text-xs" autocomplete="new-password">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-gray-600 mb-1">Konfirmasi Password Baru <span class="text-red-500">*</span></label>
+                <input type="password" name="new_password_confirmation" required minlength="6" class="form-input w-full text-xs" autocomplete="new-password">
+            </div>
+            <div class="pt-2 flex justify-end gap-2 border-t border-gray-100">
+                <button type="button" onclick="closeChangePasswordModal()" class="btn-secondary text-xs">Batal</button>
+                <button type="submit" class="btn-primary text-xs">Simpan Password</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endauth
+
 <script>
 function toggleProfileMenu(){
     const el = document.getElementById('profileMenu');
     if(el) el.classList.toggle('hidden');
+}
+function openChangePasswordModal(){
+    document.getElementById('profileMenu')?.classList.add('hidden');
+    const m = document.getElementById('changePasswordModal');
+    if(m){ m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+function closeChangePasswordModal(){
+    const m = document.getElementById('changePasswordModal');
+    if(m){ m.classList.add('hidden'); m.classList.remove('flex'); }
 }
 document.addEventListener('click', function(e) {
     const pm = document.getElementById('profileMenu');
@@ -403,6 +452,7 @@ document.addEventListener('click', function(e) {
 document.addEventListener('keydown', function(e) {
     if(e.key === 'Escape') {
         document.getElementById('profileMenu')?.classList.add('hidden');
+        closeChangePasswordModal();
     }
 });
 </script>

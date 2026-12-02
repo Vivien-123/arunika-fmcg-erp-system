@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use App\Models\Employee;
+use App\Models\EmployeePrivateRecord;
 use App\Models\Department;
 use App\Models\AuditLog;
+use App\Models\User;
 
 class EmployeeController extends Controller
 {
@@ -20,13 +23,111 @@ class EmployeeController extends Controller
         if ($request->filled('status')) $query->where('status', $request->status);
         if ($request->filled('search')) $query->where('name', 'like', '%'.$request->search.'%');
 
-        $employees   = $query->orderBy('department_id')->orderBy('name')->get();
-        $departments = Department::orderBy('name')->get();
-        $deptCounts  = $employees->groupBy('department_id')->map->count();
-        $activeCnt   = $employees->where('status', 'Aktif')->count();
-        $totalCnt    = $employees->count();
+        $employees     = $query->orderBy('department_id')->orderBy('name')->get();
+        $departments   = Department::orderBy('name')->get();
+        $deptCounts    = $employees->groupBy('department_id')->map->count();
+        $activeCnt     = $employees->where('status', 'Aktif')->count();
+        $totalCnt      = $employees->count();
+        $unmappedUsers = User::whereDoesntHave('employee')->orderBy('username')->get();
 
-        return view('employees.index', compact('employees', 'departments', 'deptCounts', 'activeCnt', 'totalCnt'));
+        return view('employees.index', compact(
+            'employees', 'departments', 'deptCounts', 'activeCnt', 'totalCnt', 'unmappedUsers'
+        ));
+    }
+
+    /** Tambah karyawan baru (khusus HR & MasterAdmin; data privat tetap khusus HR — SR-15, SR-18) */
+    public function store(Request $request)
+    {
+        $user = auth()->user();
+        if (!$user->isHR() && !$user->isMasterAdmin()) {
+            abort(403, 'Hanya HR atau Master Admin yang dapat menambahkan karyawan baru.');
+        }
+
+        $rules = [
+            'name'                => 'required|string|max:120',
+            'department_id'       => 'required|exists:departments,dept_id',
+            'job_title'           => 'required|string|max:120',
+            'location'            => 'required|in:WH-JKT,HUB-BDG,JKT',
+            'status'              => 'required|in:Aktif,Nonaktif',
+            'account_mode'        => 'nullable|in:none,existing,new',
+            'mapped_user_id'      => 'nullable|exists:users,id|unique:employees,mapped_user_id',
+            'personal_email'      => 'nullable|email|max:150',
+            'private_phone'       => 'nullable|string|max:40',
+            'emergency_contact'   => 'nullable|string|max:120',
+        ];
+
+        if ($request->input('account_mode') === 'new') {
+            $rules['new_username'] = 'required|string|alpha_dash|max:50|unique:users,username';
+            $rules['new_email']    = 'required|email|max:150|unique:users,email';
+            $rules['new_role']     = 'required|in:Sales,Purchase,Warehouse,Finance,HR,Owner,MasterAdmin';
+            $rules['new_password'] = 'required|string|min:6';
+        }
+
+        $validated = $request->validate($rules);
+
+        $employee = DB::transaction(function () use ($validated, $request, $user) {
+            $mappedUserId = null;
+            $accountMode  = $validated['account_mode'] ?? 'none';
+
+            if ($accountMode === 'existing' && !empty($validated['mapped_user_id'])) {
+                $mappedUserId = (int) $validated['mapped_user_id'];
+            } elseif ($accountMode === 'new') {
+                $newUser = User::create([
+                    'name'     => $validated['name'],
+                    'username' => $validated['new_username'],
+                    'email'    => $validated['new_email'],
+                    'role'     => $validated['new_role'],
+                    'password' => $validated['new_password'],
+                ]);
+                $mappedUserId = $newUser->id;
+            }
+
+            // Generate next sequential employee ID (E09, E10, ...)
+            $maxNum = Employee::pluck('id')
+                ->map(fn($id) => (int) preg_replace('/\D+/', '', (string) $id))
+                ->max() ?? 0;
+            $nextId = 'E' . str_pad((string) ($maxNum + 1), 2, '0', STR_PAD_LEFT);
+
+            $emp = Employee::create([
+                'id'             => $nextId,
+                'name'           => $validated['name'],
+                'department_id'  => $validated['department_id'],
+                'job_title'      => $validated['job_title'],
+                'location'       => $validated['location'],
+                'status'         => $validated['status'],
+                'mapped_user_id' => $mappedUserId,
+            ]);
+
+            // SR-15: hanya HR yang boleh mengisi data privat karyawan
+            if ($user->isHR() && (
+                $request->filled('personal_email')
+                || $request->filled('private_phone')
+                || $request->filled('emergency_contact')
+            )) {
+                EmployeePrivateRecord::create([
+                    'employee_id'       => $emp->id,
+                    'personal_email'    => $validated['personal_email'] ?? '-',
+                    'private_phone'     => $validated['private_phone'] ?? '-',
+                    'emergency_contact' => $validated['emergency_contact'] ?? '-',
+                ]);
+            }
+
+            AuditLog::record(
+                'employee',
+                $emp->id,
+                'created',
+                $user->username ?? $user->email,
+                "Karyawan baru {$emp->id} ({$emp->name}, {$emp->department_id}, {$emp->status}) ditambahkan.",
+                $user->employee?->id,
+                [],
+                ['id' => $emp->id, 'department_id' => $emp->department_id, 'status' => $emp->status, 'mapped_user_id' => $mappedUserId]
+            );
+
+            return $emp;
+        });
+
+        return redirect()->route('employees.show', $employee->id)
+            ->with('success', "Karyawan {$employee->id} — {$employee->name} berhasil ditambahkan.");
     }
 
     /**

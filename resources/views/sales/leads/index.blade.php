@@ -27,7 +27,13 @@
         <div>
             <h1 class="page-title">CRM Pipeline</h1>
         </div>
-        <div class="flex gap-2">
+        <div class="flex gap-2 items-center">
+            @if(auth()->user()->canEdit() && $view !== 'form')
+            <a href="{{ $viewLink('form') }}#new"
+               class="text-xs px-3 py-1.5 rounded bg-[#018B91] text-white font-medium hover:bg-[#017A7F] transition">
+                + Buat Lead
+            </a>
+            @endif
             @foreach(['kanban'=>'Kanban', 'list'=>'List', 'form'=>'Form'] as $mode => $label)
             <a href="{{ $viewLink($mode) }}" aria-current="{{ $view === $mode ? 'page' : 'false' }}"
                class="text-xs px-3 py-1.5 rounded border transition {{ $view === $mode ? 'bg-[#714B67] border-[#714B67] text-white font-medium' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50' }}">
@@ -153,8 +159,12 @@
         <form method="POST" action="{{ route('crm.leads.store') }}" class="flex flex-wrap gap-3 items-end">
             @csrf
             <div>
-                <label class="block text-xs text-gray-500 mb-0.5">Pelanggan</label>
-                <select name="partner_id" class="border rounded px-2 py-1.5 text-sm min-w-[200px] focus:ring-2 focus:ring-[#714B67] focus:outline-none">
+                <div class="flex items-center justify-between gap-2 mb-0.5">
+                    <label class="block text-xs text-gray-500">Pelanggan</label>
+                    <button type="button" onclick="openQuickCustomerModal('lead_partner_id', false)"
+                            class="text-[11px] font-semibold text-[#018B91] hover:underline">+ Pelanggan Baru</button>
+                </div>
+                <select name="partner_id" id="lead_partner_id" class="border rounded px-2 py-1.5 text-sm min-w-[200px] focus:ring-2 focus:ring-[#714B67] focus:outline-none">
                     <option value="">— Pilih Pelanggan —</option>
                     @foreach($customers as $c)
                     <option value="{{ $c->id }}">{{ $c->id }} — {{ $c->name }}</option>
@@ -165,6 +175,11 @@
                 <label class="block text-xs text-gray-500 mb-0.5">Potensi Pendapatan (Rp)</label>
                 <input type="number" name="expected_revenue" min="0" step="1000" placeholder="500000"
                        class="border rounded px-2 py-1.5 text-sm w-40 focus:ring-2 focus:ring-[#714B67] focus:outline-none">
+            </div>
+            <div class="flex-1 min-w-[200px]">
+                <label class="block text-xs text-gray-500 mb-0.5">Catatan (Opsional)</label>
+                <input type="text" name="notes" maxlength="1000" placeholder="Kebutuhan produk / keterangan prospek"
+                       class="border rounded px-2 py-1.5 text-sm w-full focus:ring-2 focus:ring-[#714B67] focus:outline-none">
             </div>
             <button type="submit" class="bg-[#714B67] text-white px-4 py-1.5 rounded text-sm hover:bg-[#5c3d56] transition">
                 Buat Lead
@@ -183,4 +198,5 @@
         ⑤ Related Docs | Log Notes | Audit / History — klik pada setiap kartu lead untuk melihat detail.
     </div>
 </div>
+@include('sales.customers._quick_create_modal')
 @endsection

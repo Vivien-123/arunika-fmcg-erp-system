@@ -146,11 +146,13 @@
             <h3 class="text-sm font-semibold text-gray-800">Credit Exposure Watchlist</h3>
 
             @php
+                $salesCrmService = app(\App\Services\SalesCrmService::class);
                 $creditCustomers = \App\Models\Customer::where('open_ar', '>', 0)->orWhereHas('salesOrders', function($q){ $q->whereIn('status', ['confirmed']); })->get();
             @endphp
             @foreach($creditCustomers as $customer)
             @php
-                $pct = $customer->credit_limit > 0 ? round($customer->open_ar / $customer->credit_limit * 100) : 0;
+                $exposure = $salesCrmService->creditExposure($customer->id);
+                $pct = $customer->credit_limit > 0 ? round($exposure / $customer->credit_limit * 100) : 0;
                 $barColor = $pct >= 80 ? 'bg-red-500' : ($pct >= 50 ? 'bg-amber-500' : 'bg-green-500');
                 $statusLabel = $pct >= 80 ? '⚠ Near Limit' : '✓ Aman';
                 $statusColor = $pct >= 80 ? 'text-amber-600' : 'text-green-600';
@@ -158,7 +160,7 @@
             <div class="mb-4">
                 <div class="flex items-center justify-between mb-1">
                     <span class="text-sm text-gray-700">{{ $customer->id }} — {{ $customer->name }}</span>
-                    <span class="text-xs font-semibold {{ $statusColor }}">Rp{{ number_format($customer->open_ar) }} / Rp{{ number_format($customer->credit_limit) }} ({{ $pct }}%)</span>
+                    <span class="text-xs font-semibold {{ $statusColor }}">Rp{{ number_format($exposure) }} / Rp{{ number_format($customer->credit_limit) }} ({{ $pct }}%)</span>
                 </div>
                 <div class="flex items-center gap-3">
                     <div class="flex-1 bg-gray-100 rounded h-2.5 overflow-hidden">

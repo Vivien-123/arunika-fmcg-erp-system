@@ -53,7 +53,13 @@
             <div>
                 <p class="text-xs text-gray-400">Customer</p>
                 <p class="font-semibold text-gray-700">
-                    {{ $lead->partner_id ? $lead->partner_id.' — '.$lead->partner_name : '— Belum ditetapkan —' }}
+                    @if($lead->partner_id)
+                        <a href="{{ route('sales.customers.show', $lead->partner_id) }}" class="text-[#714B67] hover:underline">
+                            {{ $lead->partner_id }} — {{ $lead->partner_name }}
+                        </a>
+                    @else
+                        — Belum ditetapkan —
+                    @endif
                 </p>
             </div>
             <div>
@@ -73,8 +79,23 @@
         </div>
 
         {{-- Action buttons --}}
-        <div class="px-5 py-3 border-t bg-gray-50 flex flex-wrap gap-2">
+        <div class="px-5 py-3 border-t bg-gray-50 flex flex-wrap items-center gap-2">
             @if(auth()->user()->canEdit())
+            @if($lead->stage === 'new' && !$lead->partner_id)
+            <form method="POST" action="{{ route('crm.leads.update-customer', $lead->id) }}" class="flex items-center gap-2">
+                @csrf
+                <select name="partner_id" required class="border rounded px-2 py-1.5 text-xs focus:ring-2 focus:ring-[#714B67] focus:outline-none">
+                    <option value="">— Pilih Pelanggan —</option>
+                    @foreach($customers ?? [] as $c)
+                    <option value="{{ $c->id }}">{{ $c->id }} — {{ $c->name }}</option>
+                    @endforeach
+                </select>
+                <button type="submit" class="bg-[#018B91] text-white px-3 py-1.5 rounded text-xs hover:bg-[#017A7F] transition font-medium">
+                    Tetapkan Pelanggan
+                </button>
+            </form>
+            @endif
+
             @if($lead->stage === 'new')
             <form method="POST" action="{{ route('crm.leads.convert', $lead->id) }}">
                 @csrf
@@ -83,6 +104,13 @@
                     ▶ Konversi ke Opportunity
                 </button>
             </form>
+            @endif
+
+            @if($lead->stage === 'qualified' && $lead->partner_id)
+            <a href="{{ route('sales.orders.create', ['customer_id' => $lead->partner_id, 'lead_id' => $lead->id]) }}"
+               class="bg-[#018B91] text-white px-4 py-1.5 rounded text-sm hover:bg-[#017A7F] transition font-medium">
+                📄 Buat Quotation
+            </a>
             @endif
 
             {{-- SR-19 demo: test remove customer --}}

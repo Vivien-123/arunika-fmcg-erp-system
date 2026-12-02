@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AccountingController;
+use App\Http\Controllers\Sales\CustomerController;
 use App\Http\Controllers\Sales\LeadController;
 use App\Http\Controllers\Sales\SalesOrderController;
 
@@ -20,6 +21,9 @@ Route::middleware(['auth'])->group(function () {
     // Home / App Switcher (S-01, F-01, T-01, T-02)
     Route::get('/home', fn() => view('home'))->name('home');
 
+    // Ganti password akun sendiri (semua user yang login, termasuk Owner)
+    Route::post('/account/password', [AuthController::class, 'updatePassword'])->name('account.password.update');
+
     // Wireframes S-01–S-18 (M3-W1-01)
     Route::get('/wireframes', fn() => view('wireframes.index'))->name('wireframes');
 
@@ -30,6 +34,8 @@ Route::middleware(['auth'])->group(function () {
     // Direktori pegawai: MasterAdmin, Owner, HR
     Route::get('/employees', [EmployeeController::class, 'index'])
          ->name('employees.index')->middleware('role:HR,Owner,MasterAdmin');
+    Route::post('/employees', [EmployeeController::class, 'store'])
+         ->name('employees.store')->middleware('role:HR,MasterAdmin');
 
     Route::get('/employees/{id}', [EmployeeController::class, 'show'])->name('employees.show');
     Route::post('/employees/{id}/toggle-status', [EmployeeController::class, 'toggleStatus'])
@@ -169,6 +175,10 @@ Route::middleware(['auth'])->group(function () {
             ->with('success', "Alasan perubahan {$ruleId} tercatat di audit trail.");
     })->name('admin.business-rules.note')->middleware('role:MasterAdmin');
 
+    // Ganti password user mana saja (khusus MasterAdmin)
+    Route::post('/admin/users/{id}/password', [AuthController::class, 'adminUpdatePassword'])
+        ->name('admin.users.password')->middleware('role:MasterAdmin');
+
     // ── Inventory & Stock Verification (S-03, S-06, S-07, S-09) ───────
     Route::get('/inventory/stock', function () {
         $stocks = \App\Models\OpeningStock::with('product')->orderBy('variant_sku')->get();
@@ -242,8 +252,20 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/leads/{id}/update-customer',         [LeadController::class, 'updateCustomer'])->name('leads.update-customer');
     });
 
-    // ── Sales Orders ──────────────────────────────────────────────────────
+    // ── Sales Orders & Customers (S-02 / F-02 / F-05 / F-06 / F-10) ──────
     Route::prefix('sales')->name('sales.')->group(function () {
+        // Master Pelanggan & Credit Profile (S-02 / F-02)
+        Route::middleware('role:Sales,Finance,Owner,MasterAdmin')->group(function () {
+            Route::get('/customers',                       [CustomerController::class, 'index'])->name('customers.index');
+            Route::get('/customers/{id}',                  [CustomerController::class, 'show'])->name('customers.show');
+        });
+        Route::middleware('role:Sales,Finance,MasterAdmin')->group(function () {
+            Route::post('/customers',                      [CustomerController::class, 'store'])->name('customers.store');
+        });
+        Route::middleware('role:Finance,MasterAdmin')->group(function () {
+            Route::post('/customers/{id}/update',          [CustomerController::class, 'update'])->name('customers.update');
+        });
+
         Route::middleware('role:Sales,Owner,MasterAdmin')->group(function () {
             Route::get('/orders',                          [SalesOrderController::class, 'index'])->name('orders.index');
             Route::get('/orders/create',                   [SalesOrderController::class, 'create'])->name('orders.create');

@@ -37,6 +37,9 @@
                         <th class="text-left px-4 py-2">Mapped Employee</th>
                         <th class="text-center px-4 py-2">Employee Status</th>
                         <th class="text-center px-4 py-2">Can Sign-off</th>
+                        @if(auth()->user()->isMasterAdmin())
+                        <th class="text-right px-4 py-2">Password</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-50">
@@ -65,6 +68,14 @@
                             <span class="text-gray-300 text-sm">—</span>
                             @endif
                         </td>
+                        @if(auth()->user()->isMasterAdmin())
+                        <td class="px-4 py-2.5 text-right">
+                            <button type="button" onclick="openAdminPasswordModal({{ $ua->id }}, '{{ $ua->username }}')"
+                                    class="text-[11px] font-medium text-[#714B67] border border-purple-200 bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded transition">
+                                Ganti Password
+                            </button>
+                        </td>
+                        @endif
                     </tr>
                     @endforeach
                 </tbody>
@@ -144,8 +155,50 @@
     </div>
 </div>
 
+@if(auth()->user()->isMasterAdmin())
+{{-- Admin Reset User Password Modal --}}
+<div id="adminPasswordModal" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-black/50" onclick="closeAdminPasswordModal()"></div>
+    <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[420px] max-w-[90vw] bg-white rounded-lg shadow-2xl overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between bg-[#714B67]">
+            <h3 class="text-sm font-semibold text-white">Ganti Password — <span id="adminPwdUsername" class="mono">user</span></h3>
+            <button type="button" onclick="closeAdminPasswordModal()" class="text-white/80 hover:text-white text-lg leading-none">×</button>
+        </div>
+        <form id="adminPasswordForm" method="POST" action="" class="p-5 space-y-3">
+            @csrf
+            <div>
+                <label class="block text-xs text-gray-600 font-semibold mb-1">Password Baru <span class="text-red-500">*</span></label>
+                <input type="password" id="adminNewPwd" name="new_password" required minlength="6" placeholder="Minimal 6 karakter"
+                       class="w-full border border-gray-300 rounded px-3 py-2 text-xs focus:outline-none focus:border-[#714B67]">
+            </div>
+            <div>
+                <label class="block text-xs text-gray-600 font-semibold mb-1">Konfirmasi Password Baru <span class="text-red-500">*</span></label>
+                <input type="password" id="adminNewPwdConfirm" name="new_password_confirmation" required minlength="6"
+                       class="w-full border border-gray-300 rounded px-3 py-2 text-xs focus:outline-none focus:border-[#714B67]">
+            </div>
+            <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                <button type="button" onclick="closeAdminPasswordModal()" class="border border-gray-300 text-gray-600 text-xs px-4 py-2 rounded hover:bg-gray-50 transition">Batal</button>
+                <button type="submit" class="bg-[#714B67] text-white text-xs font-medium px-4 py-2 rounded hover:bg-[#5E3D56] transition">Simpan Password</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+
 <script>
 const RULE_ACTION_BASE = "{{ url('admin/business-rules') }}/";
+const ADMIN_USER_PWD_BASE = "{{ url('admin/users') }}/";
+
+function openAdminPasswordModal(userId, username) {
+    document.getElementById('adminPwdUsername').textContent = username;
+    document.getElementById('adminPasswordForm').action = ADMIN_USER_PWD_BASE + userId + '/password';
+    document.getElementById('adminNewPwd').value = '';
+    document.getElementById('adminNewPwdConfirm').value = '';
+    document.getElementById('adminPasswordModal').classList.remove('hidden');
+}
+function closeAdminPasswordModal() {
+    document.getElementById('adminPasswordModal')?.classList.add('hidden');
+}
 
 function openRuleModal(id) {
     document.getElementById('ruleIdLabel').textContent = id;

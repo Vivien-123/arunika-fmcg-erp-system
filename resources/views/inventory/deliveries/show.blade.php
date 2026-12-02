@@ -236,6 +236,7 @@
             <input type="hidden" name="lines[{{ $i }}][product_name]"  value="{{ $il['product_name'] }}">
             <input type="hidden" name="lines[{{ $i }}][unit]"          value="{{ $soLine?->unit ?? 'unit' }}">
             <input type="hidden" name="lines[{{ $i }}][unit_price]"    value="{{ $il['unit_price'] }}">
+            <input type="hidden" name="lines[{{ $i }}][discount_percent]" value="{{ $soLine?->discount_percent ?? 0 }}">
             <input type="hidden" name="lines[{{ $i }}][delivered_qty]" value="{{ $il['delivered_qty'] }}">
             <input type="hidden" name="lines[{{ $i }}][invoiced_qty]"  value="{{ $il['invoiced_qty'] }}">
             <input type="hidden" name="lines[{{ $i }}][so_line_id]"    value="{{ $soLine?->id ?? '' }}">

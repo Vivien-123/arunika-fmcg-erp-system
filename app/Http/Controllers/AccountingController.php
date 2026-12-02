@@ -55,6 +55,7 @@ class AccountingController extends Controller
             'lines.*.product_id' => 'required|string', 'lines.*.variant_sku' => 'required|string',
             'lines.*.product_name' => 'required|string', 'lines.*.unit' => 'required|string',
             'lines.*.unit_price' => 'required|integer|min:1',
+            'lines.*.discount_percent' => 'nullable|numeric|min:0|max:15',
             'lines.*.delivered_qty' => 'required|integer|min:0',
             'lines.*.invoiced_qty' => 'required|integer|min:0',
         ]);
@@ -170,9 +171,11 @@ class AccountingController extends Controller
             return redirect()->route('accounting.invoices.index')
                 ->with('error', 'Role Anda hanya dapat melihat data (view-only). Credit Note tidak dapat dibuat.');
         }
-        $invoice = Invoice::with('items')->findOrFail($invoiceId);
-        $maxQty  = $invoice->maxCreditableQty();
-        return view('accounting.credit-notes.create', compact('invoice', 'maxQty'));
+        $invoice       = Invoice::with('items')->findOrFail($invoiceId);
+        $maxQty        = $invoice->maxCreditableQty();
+        $standardCosts = \App\Models\OpeningStock::whereIn('variant_sku', $invoice->items->pluck('variant_sku'))
+            ->pluck('standard_cost', 'variant_sku');
+        return view('accounting.credit-notes.create', compact('invoice', 'maxQty', 'standardCosts'));
     }
 
     public function creditNoteStore(Request $request, int $invoiceId)
@@ -181,10 +184,17 @@ class AccountingController extends Controller
         $request->validate([
             'return_lines' => 'required|array|min:1',
             'return_lines.*.variant_sku' => 'required|string',
-            'return_lines.*.qty' => 'required|integer|min:1',
+            'return_lines.*.qty' => 'required|integer|min:0',
         ]);
+        $activeLines = array_values(array_filter(
+            $request->return_lines,
+            fn($line) => (int) ($line['qty'] ?? 0) > 0
+        ));
+        if (empty($activeLines)) {
+            return back()->withErrors(['return_lines' => 'Masukkan minimal 1 unit qty retur.'])->withInput();
+        }
         try {
-            $cn = $this->svc->createCreditNote($invoice, $request->return_lines, auth()->user()->username);
+            $cn = $this->svc->createCreditNote($invoice, $activeLines, auth()->user()->username);
             $this->svc->postInvoice($cn, auth()->user()->username);
             return redirect()->route('accounting.invoices.show', $invoiceId)->with('success', "Credit Note {$cn->document_number} berhasil dibuat dan diposting.");
         } catch (\RuntimeException $e) {

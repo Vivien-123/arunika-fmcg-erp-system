@@ -131,7 +131,7 @@
             </tbody>
         </table>
 
-        @if($receipt->status !== 'done')
+        @if($receipt->status !== 'done' && auth()->user()->canEdit())
         <div class="px-4 py-3 border-t border-gray-100 bg-gray-50 space-y-3">
             <h3 class="text-xs font-semibold text-gray-600">Validator Penerimaan</h3>
             <div class="flex items-center gap-3 flex-wrap">
@@ -244,10 +244,12 @@
             <input type="hidden" name="lines[{{ $i }}][po_line_id]"     value="{{ $bl['po_line_id'] }}">
             @endforeach
 
+            @if(auth()->user()->canEdit())
             <button type="submit"
                 class="bg-amber-700 text-white text-xs font-semibold px-5 py-2 rounded hover:bg-amber-800 transition">
                 📄 Buat Vendor Bill
             </button>
+            @endif
         </form>
     </div>
     @else

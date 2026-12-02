@@ -71,7 +71,8 @@ class AccountingService
             foreach ($params['lines'] ?? [] as $line) {
                 $qty = max(0, (int)($line['delivered_qty'] ?? 0) - (int)($line['invoiced_qty'] ?? 0));
                 if ($qty <= 0) continue;
-                $calc = $this->calcLine($qty, (int)$line['unit_price']);
+                $discountPct = (float)($line['discount_percent'] ?? 0.0);
+                $calc = $this->calcLine($qty, (int)$line['unit_price'], $discountPct);
                 $netTotal += $calc['net_amount']; $taxTotal += $calc['tax_amount'];
                 $computedLines[] = array_merge($line, $calc, ['quantity' => $qty]);
             }
@@ -216,7 +217,8 @@ class AccountingService
                 if ($qtyReq > ($maxQty[$sku] ?? 0)) throw new \RuntimeException("SR-13 Enforcement: Return qty {$qtyReq} untuk SKU {$sku} melebihi batas yang dapat dikreditkan ({$maxQty[$sku]}).");
                 $origItem = $originalInvoice->items->firstWhere('variant_sku', $sku);
                 $unitPrice = $origItem ? (int)$origItem->unit_price : 0;
-                $calc = $this->calcLine($qtyReq, $unitPrice);
+                $discountPct = $origItem ? (float)($origItem->discount_percent ?? 0.0) : 0.0;
+                $calc = $this->calcLine($qtyReq, $unitPrice, $discountPct);
                 $netTotal += $calc['net_amount']; $taxTotal += $calc['tax_amount'];
                 $computedLines[] = array_merge($ret, $calc, ['quantity' => $qtyReq, 'unit_price' => $unitPrice, 'product_id' => $origItem->product_id ?? '', 'product_name' => $origItem->product_name ?? $sku, 'unit' => $origItem->unit ?? 'unit']);
             }
@@ -225,12 +227,17 @@ class AccountingService
             $creditNote = Invoice::create(['document_number' => $docNumber, 'invoice_type' => 'credit_note', 'status' => 'draft', 'partner_id' => $originalInvoice->partner_id, 'partner_name' => $originalInvoice->partner_name, 'partner_type' => 'customer', 'source_document_id' => $originalInvoice->source_document_id, 'source_document_type' => 'sales_order', 'original_invoice_id' => $originalInvoice->id, 'untaxed_amount' => $netTotal, 'tax_amount' => $taxTotal, 'gross_amount' => $grossTotal, 'amount_paid' => 0, 'amount_outstanding' => $grossTotal, 'tax_code' => 'PPN-NONLUX', 'tax_rate' => 0.1100, 'created_by' => $createdBy, 'invoice_date' => now()->toDateString()]);
             foreach ($computedLines as $line) {
                 InvoiceItem::create(array_merge(['invoice_id' => $creditNote->id], $line));
-                if (($line['is_saleable'] ?? false) && ($line['unit_cost'] ?? 0) > 0) {
-                    $reversalAmt = (int)$line['qty'] * (int)$line['unit_cost'];
+                $isSaleable = filter_var($line['is_saleable'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $stock = OpeningStock::where('variant_sku', $line['variant_sku'])->first();
+                $unitCost = (int) ($line['unit_cost'] ?? 0);
+                if ($unitCost <= 0 && $stock) {
+                    $unitCost = (int) $stock->standard_cost;
+                }
+                if ($isSaleable && $unitCost > 0) {
+                    $reversalAmt = (int)$line['qty'] * $unitCost;
                     $this->postRawEntry(null, 'stock', "COGS-REVERSAL-{$docNumber}", self::INVENTORY, self::COGS, $reversalAmt, "COGS Reversal retur layak jual - {$docNumber}", $createdBy);
 
                     // SR-13: Return barang layak jual menambah On Hand + StockMove
-                    $stock = OpeningStock::where('variant_sku', $line['variant_sku'])->first();
                     if ($stock) {
                         $returnQty = (int) $line['qty'];
                         $stock->increment('wh_jkt_on_hand', $returnQty);
@@ -245,7 +252,7 @@ class AccountingService
                             'from_location'   => null,
                             'to_location'     => 'WH-JKT',
                             'qty'             => $returnQty,
-                            'unit_cost'       => (int) $line['unit_cost'],
+                            'unit_cost'       => $unitCost,
                             'total_value'     => $reversalAmt,
                             'lot_id'          => null,
                             'actor_user'      => $createdBy,

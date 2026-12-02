@@ -268,7 +268,7 @@ class InventoryService
 
                 // SR-03: perpetual COGS journal — Dr HPP 5100 / Cr Persediaan 1300
                 $cogsAmount = $doneQty * $freshStock->standard_cost;
-                $iKey = md5("cogs|{$deliveryId}|{$line->variant_sku}|{$doneQty}");
+                $iKey = md5("cogs|{$deliveryId}|{$line->id}|{$line->variant_sku}|{$doneQty}");
                 if (!JournalEntry::where('idempotency_key', $iKey)->exists()) {
                     JournalEntry::create([
                         'invoice_id'      => null,
@@ -495,7 +495,7 @@ class InventoryService
                 }
 
                 // GR journal: Dr 1300 Persediaan / Cr 1350 Stock Interim (confirmed answer 9)
-                $iKey = md5("receipt_stock|{$receiptId}|{$line->variant_sku}|{$acceptedQty}");
+                $iKey = md5("receipt_stock|{$receiptId}|{$line->id}|{$line->variant_sku}|{$acceptedQty}");
                 if (!JournalEntry::where('idempotency_key', $iKey)->exists()) {
                     JournalEntry::create([
                         'invoice_id'      => null,
@@ -524,7 +524,7 @@ class InventoryService
                     'lot_id'          => $line->lot_id,
                     'actor_user'      => $actorUser,
                     'actor_employee'  => $signingEmployeeId,
-                    'idempotency_key' => md5("sm_receipt|{$receiptId}|{$line->variant_sku}"),
+                    'idempotency_key' => md5("sm_receipt|{$receiptId}|{$line->id}|{$line->variant_sku}"),
                 ]);
             }
 
@@ -638,7 +638,9 @@ class InventoryService
      */
     public function allocateFefo(string $variantSku, int $requiredQty, ?string $locationCode = null): array
     {
-        $lots      = ProductLot::fefoLotsFor($variantSku, $locationCode);
+        // SR-09: skip expired lots during FEFO allocation
+        $lots      = ProductLot::fefoLotsFor($variantSku, $locationCode)
+            ->filter(fn($lot) => !$lot->isExpired());
         $remaining = $requiredQty;
         $allocation = [];
 

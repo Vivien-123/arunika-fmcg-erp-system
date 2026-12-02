@@ -149,6 +149,11 @@ class SalesCrmService
 
             foreach ($params['lines'] as $lineData) {
                 $disc    = (float) ($lineData['discount_percent'] ?? 0.00);
+                if ($disc < 0 || $disc > 15) {
+                    throw new \RuntimeException(
+                        "SR-07 Enforcement: Diskon pada quotation maksimal 15% (diterima: {$disc}%)."
+                    );
+                }
                 $qty     = (int) $lineData['quantity'];
                 $price   = (int) $lineData['unit_price'];
                 $net     = (int) round($qty * $price * (1 - $disc / 100));

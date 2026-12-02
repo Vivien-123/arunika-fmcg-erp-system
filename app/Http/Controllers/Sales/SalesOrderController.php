@@ -56,15 +56,17 @@ class SalesOrderController extends Controller
     /**
      * Blank quotation form — load customer list + product catalogue.
      */
-    public function create()
+    public function create(Request $request)
     {
         if (!auth()->user()->canEdit()) {
             return redirect()->route('sales.orders.index')
                 ->with('error', 'Role Anda hanya dapat melihat data (view-only). Pembuatan Sales Order tidak diizinkan.');
         }
         return view('sales.orders.create', [
-            'customers' => Customer::orderBy('name')->get(),
-            'products'  => Product::orderBy('name')->get(),
+            'customers'          => Customer::orderBy('name')->get(),
+            'products'           => Product::orderBy('name')->get(),
+            'selectedCustomerId' => $request->query('customer_id', old('customer_id', '')),
+            'leadId'             => $request->query('lead_id', old('lead_id', '')),
         ]);
     }
 
@@ -80,7 +82,7 @@ class SalesOrderController extends Controller
             'lines.*.variant_sku'  => 'required|string',
             'lines.*.quantity'     => 'required|integer|min:1',
             'lines.*.unit_price'   => 'required|integer|min:0',
-            'lines.*.discount_percent' => 'nullable|numeric|min:0|max:100',
+            'lines.*.discount_percent' => 'nullable|numeric|min:0|max:15',
         ]);
 
         $productMap = Product::whereIn('variant_sku', collect($request->lines)->pluck('variant_sku'))
