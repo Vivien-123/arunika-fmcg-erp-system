@@ -1,5 +1,37 @@
 <?php
 
+$mysqlHost = (string) env('DB_HOST', '127.0.0.1');
+$isRemoteMysqlHost = !in_array(strtolower(trim($mysqlHost)), ['', '127.0.0.1', 'localhost', '::1'], true);
+$useMysqlSsl = filter_var(env('DB_SSL', $isRemoteMysqlHost), FILTER_VALIDATE_BOOLEAN);
+
+$sslCaCandidates = array_filter([
+    env('MYSQL_ATTR_SSL_CA'),
+    database_path('cacert.pem'),
+    '/etc/ssl/certs/ca-bundle.crt',
+    '/etc/ssl/certs/ca-certificates.crt',
+], static fn ($path) => is_string($path) && $path !== '');
+
+$sslCaPath = null;
+foreach ($sslCaCandidates as $candidate) {
+    if (file_exists($candidate)) {
+        $sslCaPath = $candidate;
+        break;
+    }
+}
+
+$mysqlOptions = [];
+if (extension_loaded('pdo_mysql')) {
+    if ($useMysqlSsl && $sslCaPath !== null) {
+        $mysqlOptions[PDO::MYSQL_ATTR_SSL_CA] = $sslCaPath;
+    }
+    if (env('DB_SSL_VERIFY_SERVER_CERT') !== null) {
+        $mysqlOptions[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = filter_var(
+            env('DB_SSL_VERIFY_SERVER_CERT'),
+            FILTER_VALIDATE_BOOLEAN
+        );
+    }
+}
+
 return [
     'default' => env('DB_CONNECTION', 'sqlite'),
     'connections' => [
@@ -19,7 +51,7 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA')]) : [],
+            'options' => $mysqlOptions,
         ],
     ],
     'migrations' => 'migrations',

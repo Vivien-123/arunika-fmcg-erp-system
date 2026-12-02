@@ -1,16 +1,47 @@
 <?php
 
-$sourceDatabase = __DIR__ . '/../database/database.sqlite';
-$serverlessDatabase = '/tmp/database.sqlite';
+$readEnv = static function (string $key): string {
+    $val = getenv($key);
+    if ($val !== false && $val !== '') {
+        return (string) $val;
+    }
+    if (!empty($_ENV[$key])) {
+        return (string) $_ENV[$key];
+    }
+    if (!empty($_SERVER[$key])) {
+        return (string) $_SERVER[$key];
+    }
+    return '';
+};
 
-if (!file_exists($serverlessDatabase) && file_exists($sourceDatabase)) {
-    copy($sourceDatabase, $serverlessDatabase);
+$dbConnection = $readEnv('DB_CONNECTION');
+$dbHost = $readEnv('DB_HOST');
+$databaseUrl = $readEnv('DATABASE_URL');
+
+$hasExternalDb = ($dbHost !== '' || $databaseUrl !== '' || ($dbConnection !== '' && $dbConnection !== 'sqlite'));
+
+if ($hasExternalDb) {
+    if ($dbConnection === '') {
+        $dbConnection = str_starts_with(strtolower($databaseUrl), 'postgres') ? 'pgsql' : 'mysql';
+        putenv('DB_CONNECTION=' . $dbConnection);
+        $_ENV['DB_CONNECTION'] = $dbConnection;
+        $_SERVER['DB_CONNECTION'] = $dbConnection;
+    }
+} else {
+    $sourceDatabase = __DIR__ . '/../database/database.sqlite';
+    $serverlessDatabase = '/tmp/database.sqlite';
+
+    if (!file_exists($serverlessDatabase) && file_exists($sourceDatabase)) {
+        copy($sourceDatabase, $serverlessDatabase);
+    }
+
+    putenv('DB_CONNECTION=sqlite');
+    putenv('DB_DATABASE=' . $serverlessDatabase);
+    $_ENV['DB_CONNECTION'] = 'sqlite';
+    $_ENV['DB_DATABASE'] = $serverlessDatabase;
+    $_SERVER['DB_CONNECTION'] = 'sqlite';
+    $_SERVER['DB_DATABASE'] = $serverlessDatabase;
 }
-
-putenv('DB_CONNECTION=sqlite');
-putenv('DB_DATABASE=' . $serverlessDatabase);
-$_ENV['DB_CONNECTION'] = 'sqlite';
-$_ENV['DB_DATABASE'] = $serverlessDatabase;
 
 putenv('APP_STORAGE=/tmp');
 putenv('VIEW_COMPILED_PATH=/tmp');
@@ -57,6 +88,42 @@ try {
     $app->useBootstrapPath($bootstrapPath);
 
     $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+
+    if ($hasExternalDb) {
+        $markerFile = '/tmp/.arunika_db_ready_' . md5($dbConnection . '|' . $dbHost . '|' . ($readEnv('DB_DATABASE') ?: $databaseUrl));
+        if (!file_exists($markerFile)) {
+            $kernel->bootstrap();
+            if (!Illuminate\Support\Facades\Schema::hasTable('users')) {
+                $lockAcquired = false;
+                $driver = Illuminate\Support\Facades\DB::getDriverName();
+                if ($driver === 'mysql') {
+                    try {
+                        Illuminate\Support\Facades\DB::select("SELECT GET_LOCK('arunika_master_seed', 30)");
+                        $lockAcquired = true;
+                    } catch (Throwable) {
+                        // Ignore if distributed lock is unsupported
+                    }
+                }
+                try {
+                    if (!Illuminate\Support\Facades\Schema::hasTable('users')) {
+                        Illuminate\Support\Facades\Artisan::call('db:master-seed', ['--if-empty' => true]);
+                    }
+                } finally {
+                    if ($lockAcquired) {
+                        try {
+                            Illuminate\Support\Facades\DB::select("SELECT RELEASE_LOCK('arunika_master_seed')");
+                        } catch (Throwable) {
+                            // Ignore lock release failure
+                        }
+                    }
+                }
+            }
+            if (Illuminate\Support\Facades\Schema::hasTable('users')) {
+                @file_put_contents($markerFile, (string) time());
+            }
+        }
+    }
+
     $response = $kernel->handle(
         $request = Illuminate\Http\Request::capture()
     );

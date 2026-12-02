@@ -5,7 +5,8 @@
   "buildCommand": "",
   "functions": {
     "api/index.php": {
-      "runtime": "vercel-php@0.7.3"
+      "runtime": "vercel-php@0.7.3",
+      "maxDuration": 60
     }
   },
   "routes": [
@@ -31,8 +32,6 @@
     "APP_DEBUG": "false",
     "APP_STORAGE": "/tmp",
     "VIEW_COMPILED_PATH": "/tmp",
-    "DB_CONNECTION": "sqlite",
-    "DB_DATABASE": "/tmp/database.sqlite",
     "CACHE_DRIVER": "array",
     "LOG_CHANNEL": "stderr",
     "SESSION_DRIVER": "cookie"

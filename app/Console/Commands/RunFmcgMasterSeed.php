@@ -31,7 +31,7 @@ use Illuminate\Database\Schema\Blueprint;
  */
 class RunFmcgMasterSeed extends Command
 {
-    protected $signature   = 'db:master-seed {--fresh : Drop and recreate ALL tables before seeding}';
+    protected $signature   = 'db:master-seed {--fresh : Drop and recreate ALL tables before seeding} {--if-empty : Only initialize and seed when the users table does not exist yet}';
     protected $description = 'Drop, recreate and fully seed all Handout §4 tables for PT Arunika ERP';
 
     // ────────────────────────────────────────────────────────────────────────
@@ -45,17 +45,31 @@ class RunFmcgMasterSeed extends Command
         $this->info('╚══════════════════════════════════════════════════╝');
         $this->info('');
 
-        // SQLite: disable FK checks during structural changes
-        DB::statement('PRAGMA foreign_keys = OFF');
+        if ($this->option('if-empty') && Schema::hasTable('users')) {
+            $this->info('Database already initialized (users table exists). Skipping master seed.');
+            return self::SUCCESS;
+        }
 
-        $this->step('1/3', 'Dropping existing tables …');
-        $this->dropAllTables();
+        // Disable FK checks across SQLite, MySQL, and TiDB during structural changes
+        Schema::disableForeignKeyConstraints();
 
-        $this->step('2/3', 'Creating schema …');
-        $this->createSchema();
+        try {
+            $skipDrop = $this->option('if-empty')
+                && DB::getDriverName() === 'mysql'
+                && empty(DB::select('SHOW TABLES'));
 
-        // Re-enable FK enforcement before inserting data
-        DB::statement('PRAGMA foreign_keys = ON');
+            if ($skipDrop) {
+                $this->step('1/3', 'Empty database detected — skipping drop.');
+            } else {
+                $this->step('1/3', 'Dropping existing tables …');
+                $this->dropAllTables();
+            }
+
+            $this->step('2/3', 'Creating schema …');
+            $this->createSchema();
+        } finally {
+            Schema::enableForeignKeyConstraints();
+        }
 
         $this->step('3/3', 'Seeding master data …');
         $this->seedAll();
