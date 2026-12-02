@@ -161,11 +161,11 @@ function addLine() {
             <input type="hidden" name="lines[${i}][unit]" id="unit-${i}">
         </td>
         <td class="pr-2 py-1"><input type="number" name="lines[${i}][quantity]" id="qty-${i}" min="1" value="1" required
-               onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-16 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none"></td>
+               oninput="recalcLine(${i})" onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-16 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none"></td>
         <td class="pr-2 py-1"><input type="number" name="lines[${i}][unit_price]" id="price-${i}" min="0" value="0" required
-               onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-24 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none"></td>
+               oninput="recalcLine(${i})" onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-24 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none"></td>
         <td class="pr-2 py-1"><input type="number" name="lines[${i}][discount_percent]" id="disc-${i}" min="0" max="15" step="0.01" value="0"
-               onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-16 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none">
+               oninput="recalcLine(${i})" onchange="recalcLine(${i})" class="border rounded px-1 py-1 text-xs w-16 text-right focus:ring-1 focus:ring-[#714B67] focus:outline-none">
                <span id="disc-warn-${i}" class="hidden text-xs text-yellow-600 ml-1">▲ Butuh Approval</span>
         </td>
         <td id="net-${i}"  class="pr-2 py-1 text-right text-xs text-gray-700">Rp0</td>
@@ -203,6 +203,8 @@ function recalcLine(i) {
     recalcTotals();
 }
 
+let currentCreditAvailable = null;
+
 function recalcTotals() {
     let totalNet = 0, totalTax = 0, totalGross = 0;
     document.querySelectorAll('[id^="net-"]').forEach(el => {
@@ -217,6 +219,11 @@ function recalcTotals() {
     document.getElementById('total-net').textContent   = 'Rp' + totalNet.toLocaleString('id');
     document.getElementById('total-tax').textContent   = 'Rp' + totalTax.toLocaleString('id');
     document.getElementById('total-gross').textContent = 'Rp' + totalGross.toLocaleString('id');
+
+    const warn = document.getElementById('credit-warning');
+    if (warn && currentCreditAvailable !== null) {
+        warn.classList.toggle('hidden', currentCreditAvailable > 0 && totalGross <= currentCreditAvailable);
+    }
 }
 
 function removeLine(i) {
@@ -225,17 +232,21 @@ function removeLine(i) {
 }
 
 function loadCreditExposure(customerId) {
-    if (!customerId) { document.getElementById('credit-panel').classList.add('hidden'); return; }
+    if (!customerId) {
+        currentCreditAvailable = null;
+        document.getElementById('credit-panel').classList.add('hidden');
+        return;
+    }
     fetch(`/sales/api/credit/${customerId}`)
         .then(r => r.json())
         .then(d => {
+            currentCreditAvailable = Number(d.available ?? 0);
             document.getElementById('credit-panel').classList.remove('hidden');
             document.getElementById('cr-limit').textContent    = 'Rp' + (d.credit_limit||0).toLocaleString('id');
             document.getElementById('cr-ar').textContent       = 'Rp' + (d.open_ar||0).toLocaleString('id');
             document.getElementById('cr-exposure').textContent = 'Rp' + (d.exposure||0).toLocaleString('id');
             document.getElementById('cr-available').textContent= 'Rp' + (d.available||0).toLocaleString('id');
-            const warn = document.getElementById('credit-warning');
-            warn.classList.toggle('hidden', d.available > 0);
+            recalcTotals();
         });
 }
 

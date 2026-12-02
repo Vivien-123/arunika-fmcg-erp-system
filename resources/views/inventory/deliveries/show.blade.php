@@ -98,9 +98,10 @@
                     <td class="px-4 py-2 text-center tnum">{{ $line->demand_qty }}</td>
                     <td class="px-4 py-2 text-center">
                         @if($delivery->status !== 'done' && auth()->user()->canEdit())
+                        @php $maxDeliverable = isset($lineAvailable[$line->id]) ? min($line->demand_qty, $lineAvailable[$line->id]) : $line->demand_qty; @endphp
                         <input type="number" name="done_qties[{{ $line->id }}]"
-                            min="0" max="{{ $si ? $si['available'] : $line->demand_qty }}"
-                            value="{{ old('done_qties.'.$line->id, $line->done_qty ?: $line->demand_qty) }}"
+                            min="0" max="{{ $maxDeliverable }}"
+                            value="{{ old('done_qties.'.$line->id, min($line->done_qty ?: $line->demand_qty, $maxDeliverable)) }}"
                             class="w-16 border border-gray-300 rounded px-1 py-0.5 text-center focus:outline-none focus:ring-1 focus:ring-[#714B67]">
                         @else
                         <span class="tnum font-medium text-green-700">{{ $delivery->status === 'done' ? $line->done_qty : ($line->done_qty ?: $line->demand_qty) }}</span>

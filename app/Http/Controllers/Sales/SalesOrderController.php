@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Sales;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Delivery;
+use App\Models\Invoice;
 use App\Models\Product;
 use App\Models\SalesOrder;
 use App\Services\SalesCrmService;
@@ -130,6 +132,10 @@ class SalesOrderController extends Controller
         $so          = SalesOrder::with(['lines', 'customer'])->findOrFail($id);
         $auditTrail  = AuditLog::forDocument('sales_order', $id);
         $relatedDocs = AuditLog::relatedDocuments('sales_order', $id);
+        $relatedDocs['delivery']         = Delivery::where('sales_order_id', $id)->count();
+        $relatedDocs['customer_invoice'] = Invoice::where('source_document_id', $id)
+            ->where('invoice_type', 'customer_invoice')
+            ->count();
 
         // T-03: credit exposure calculation
         $exposure = $this->crm->creditExposure($so->customer_id);

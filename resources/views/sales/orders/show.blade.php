@@ -28,15 +28,6 @@
 @section('content')
 <div class="max-w-5xl mx-auto px-2">
 
-    @foreach(['success','warning','error'] as $type)
-    @if(session($type))
-    <div class="rounded px-4 py-2 mb-3 text-sm border
-        {{ $type==='success'?'bg-green-50 border-green-200 text-green-800':($type==='warning'?'bg-yellow-50 border-yellow-200 text-yellow-800':'bg-red-50 border-red-200 text-red-800') }}">
-        {{ $type==='success'?'✅':($type==='warning'?'⚠️':'⛔') }} {{ session($type) }}
-    </div>
-    @endif
-    @endforeach
-
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden">
 
         {{-- ① Title + Status bar --}}

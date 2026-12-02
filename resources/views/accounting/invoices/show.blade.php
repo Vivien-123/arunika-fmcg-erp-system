@@ -8,14 +8,6 @@
 
 @section('content')
 <div class="max-w-4xl mx-auto px-2">
-    {{-- Flash --}}
-    @if(session('success'))
-    <div class="bg-green-50 border border-green-200 text-green-700 text-xs px-4 py-2.5 rounded-lg mb-4">✅ {{ session('success') }}</div>
-    @endif
-    @if($errors->any())
-    <div class="bg-red-50 border border-red-200 text-red-700 text-xs px-4 py-2.5 rounded-lg mb-4">❌ {{ $errors->first() }}</div>
-    @endif
-
     {{-- Header --}}
     <div class="flex items-start justify-between mb-5">
         <div>

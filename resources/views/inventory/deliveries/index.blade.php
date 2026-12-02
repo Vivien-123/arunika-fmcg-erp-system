@@ -57,7 +57,9 @@
                             {{ strtoupper($delivery->status) }}
                         </span>
                     </td>
-                    <td class="px-4 py-2.5 text-gray-500">{{ $delivery->validator_user ?? '—' }}</td>
+                    <td class="px-4 py-2.5 text-gray-500">
+                        {{ $delivery->validatorEmployee ? ($delivery->validatorEmployee->id . ' — ' . $delivery->validatorEmployee->name) : ($delivery->validator_user ?? '—') }}
+                    </td>
                     <td class="px-4 py-2.5">
                         <a href="{{ route('inventory.deliveries.show', $delivery->id) }}"
                            class="text-[#714B67] hover:underline text-xs">Lihat →</a>

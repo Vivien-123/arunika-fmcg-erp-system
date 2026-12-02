@@ -19,13 +19,6 @@
 @section('content')
 <div class="max-w-4xl mx-auto px-2">
 
-    @if(session('success'))
-        <div class="bg-green-50 border border-green-200 text-green-800 rounded px-4 py-2 mb-3 text-sm">✅ {{ session('success') }}</div>
-    @endif
-    @if(session('error'))
-        <div class="bg-red-50 border border-red-200 text-red-800 rounded px-4 py-2 mb-3 text-sm">⛔ {{ session('error') }}</div>
-    @endif
-
     <div class="bg-white border rounded-xl shadow-sm overflow-hidden">
 
         {{-- ① Title bar --}}

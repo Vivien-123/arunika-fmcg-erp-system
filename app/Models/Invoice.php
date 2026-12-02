@@ -41,10 +41,13 @@ class Invoice extends Model
     public function isPaid(): bool   { return $this->status === 'paid'; }
     public function canBePosted(): bool { return $this->status === 'draft'; }
 
-    /** SR-20 */
+    /** SR-20 & SR-13: outstanding = gross - paid - posted credit notes */
     public function outstandingAmount(): int
     {
-        return max(0, (int) $this->gross_amount - (int) $this->amount_paid);
+        $credited = $this->invoice_type === 'customer_invoice'
+            ? (int) $this->creditNotes()->where('status', 'posted')->sum('gross_amount')
+            : 0;
+        return max(0, (int) $this->gross_amount - (int) $this->amount_paid - $credited);
     }
 
     /** SR-13: max creditable qty per SKU */

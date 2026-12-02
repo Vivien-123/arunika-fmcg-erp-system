@@ -70,13 +70,6 @@
     </form>
     @endif
 
-    @if(session('success'))
-        <div class="bg-green-50 border border-green-200 text-green-800 rounded px-4 py-2 mb-4 text-sm">✅ {{ session('success') }}</div>
-    @endif
-    @if(session('error'))
-        <div class="bg-red-50 border border-red-200 text-red-800 rounded px-4 py-2 mb-4 text-sm">⛔ {{ session('error') }}</div>
-    @endif
-
     @if($view === 'kanban')
     {{-- ④ Kanban Board --}}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

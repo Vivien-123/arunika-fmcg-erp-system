@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inventory;
 use App\Http\Controllers\Controller;
 use App\Models\Delivery;
 use App\Models\SalesOrder;
+use App\Models\SalesOrderLine;
 use App\Models\Employee;
 use App\Models\OpeningStock;
 use App\Services\InventoryService;
@@ -29,7 +30,7 @@ class DeliveryController extends Controller
 
     public function index()
     {
-        $deliveries = Delivery::with(['salesOrder'])->orderByDesc('created_at')->paginate(20);
+        $deliveries = Delivery::with(['salesOrder', 'validatorEmployee'])->orderByDesc('created_at')->paginate(20);
         return view('inventory.deliveries.index', compact('deliveries'));
     }
 
@@ -67,20 +68,28 @@ class DeliveryController extends Controller
 
     public function show(string $id)
     {
-        $delivery  = Delivery::with(['salesOrder', 'lines.product', 'validatorEmployee'])->findOrFail($id);
-        $employees = Employee::where('department_id', 'D-WH')->where('status', 'Aktif')->get();
-        $stockInfo = [];
+        $delivery      = Delivery::with(['salesOrder', 'lines.product', 'validatorEmployee'])->findOrFail($id);
+        $employees     = Employee::where('department_id', 'D-WH')->where('status', 'Aktif')->get();
+        $stockInfo     = [];
+        $lineAvailable = [];
         foreach ($delivery->lines as $line) {
             $stock = OpeningStock::where('variant_sku', $line->variant_sku)->first();
             if ($stock) {
+                $onHand = $delivery->source_location === 'WH-JKT'
+                    ? (int) $stock->wh_jkt_on_hand
+                    : (int) $stock->hub_bdg_on_hand;
+                $soLine = $line->sales_order_line_id ? SalesOrderLine::find($line->sales_order_line_id) : null;
+                $lineReserved = $soLine ? (int) $soLine->reserved_qty : 0;
+                $effectiveAvail = max(0, $onHand - (int) $stock->reserved + $lineReserved);
                 $stockInfo[$line->variant_sku] = [
-                    'on_hand'   => $stock->wh_jkt_on_hand,
-                    'reserved'  => $stock->reserved,
-                    'available' => $stock->wh_jkt_on_hand - $stock->reserved,
+                    'on_hand'   => $onHand,
+                    'reserved'  => (int) $stock->reserved,
+                    'available' => max(0, $onHand - (int) $stock->reserved),
                 ];
+                $lineAvailable[$line->id] = $effectiveAvail;
             }
         }
-        return view('inventory.deliveries.show', compact('delivery', 'employees', 'stockInfo'));
+        return view('inventory.deliveries.show', compact('delivery', 'employees', 'stockInfo', 'lineAvailable'));
     }
 
     public function validateDelivery(Request $request, string $id)

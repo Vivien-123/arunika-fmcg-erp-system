@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\JournalEntry;
@@ -159,6 +160,31 @@ class AccountingService
             }
             $invoice->update(['status' => 'posted', 'posted_by' => $postedBy, 'posted_at' => now()]);
 
+            // SR-11: Sinkronkan open_ar pelanggan & outstanding invoice asli saat posting
+            if ($invoice->invoice_type === 'customer_invoice' && $invoice->partner_id) {
+                Customer::where('id', $invoice->partner_id)
+                    ->increment('open_ar', (int) $invoice->gross_amount);
+            } elseif ($invoice->invoice_type === 'credit_note') {
+                if ($invoice->partner_id) {
+                    $cust = Customer::find($invoice->partner_id);
+                    if ($cust) {
+                        $cust->update([
+                            'open_ar' => max(0, (int) $cust->open_ar - (int) $invoice->gross_amount),
+                        ]);
+                    }
+                }
+                if ($invoice->original_invoice_id) {
+                    $orig = Invoice::find($invoice->original_invoice_id);
+                    if ($orig) {
+                        $newOrigOutstanding = $orig->outstandingAmount();
+                        $orig->update([
+                            'amount_outstanding' => $newOrigOutstanding,
+                            'status'             => $newOrigOutstanding <= 0 ? 'paid' : $orig->status,
+                        ]);
+                    }
+                }
+            }
+
             // M2-W3-01: Update invoiced_qty on SO lines after Customer Invoice posted (SR-02)
             if ($invoice->invoice_type === 'customer_invoice' && $invoice->source_document_id) {
                 foreach ($invoice->items as $item) {
@@ -199,6 +225,14 @@ class AccountingService
             $newPaid        = (int) $invoice->amount_paid + $amount;
             $newOutstanding = max(0, $invoice->outstandingAmount() - $amount);
             $invoice->update(['amount_paid' => $newPaid, 'amount_outstanding' => $newOutstanding, 'status' => $newOutstanding <= 0 ? 'paid' : 'posted']);
+            if ($invoice->invoice_type === 'customer_invoice' && $invoice->partner_id) {
+                $cust = Customer::find($invoice->partner_id);
+                if ($cust) {
+                    $cust->update([
+                        'open_ar' => max(0, (int) $cust->open_ar - $amount),
+                    ]);
+                }
+            }
             AuditLog::record($invoice->invoice_type, $invoice->document_number, 'payment_registered', $postedBy, "Pembayaran Rp{$amount}. Saldo baru: Rp{$newOutstanding}. SR-20 applied.");
             return $invoice->fresh();
         });
