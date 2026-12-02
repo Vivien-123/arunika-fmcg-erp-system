@@ -32,8 +32,10 @@
     "APP_DEBUG": "false",
     "APP_STORAGE": "/tmp",
     "VIEW_COMPILED_PATH": "/tmp",
-    "CACHE_DRIVER": "array",
+    "CACHE_DRIVER": "database",
     "LOG_CHANNEL": "stderr",
-    "SESSION_DRIVER": "cookie"
+    "SESSION_DRIVER": "cookie",
+    "SESSION_ENCRYPT": "true",
+    "SESSION_SECURE_COOKIE": "true"
   }
 }

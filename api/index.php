@@ -1,5 +1,8 @@
 <?php
 
+@ini_set('expose_php', '0');
+@header_remove('X-Powered-By');
+
 $readEnv = static function (string $key): string {
     $val = getenv($key);
     if ($val !== false && $val !== '') {
@@ -28,11 +31,27 @@ if ($hasExternalDb) {
         $_SERVER['DB_CONNECTION'] = $dbConnection;
     }
 } else {
+    if (strtolower($readEnv('REQUIRE_EXTERNAL_DB')) === 'true') {
+        error_log('[Arunika ERP Fatal] REQUIRE_EXTERNAL_DB=true tetapi konfigurasi basis data eksternal tidak ditemukan.');
+        http_response_code(503);
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode([
+            'error' => 'Service Unavailable',
+            'message' => 'Basis data persisten belum dikonfigurasi.',
+        ], JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    error_log('[Arunika ERP Warning] Menggunakan fallback /tmp/database.sqlite yang bersifat sementara.');
     $sourceDatabase = __DIR__ . '/../database/database.sqlite';
     $serverlessDatabase = '/tmp/database.sqlite';
 
-    if (!file_exists($serverlessDatabase) && file_exists($sourceDatabase)) {
-        copy($sourceDatabase, $serverlessDatabase);
+    if (!file_exists($serverlessDatabase)) {
+        if (file_exists($sourceDatabase)) {
+            copy($sourceDatabase, $serverlessDatabase);
+        } else {
+            @touch($serverlessDatabase);
+        }
     }
 
     putenv('DB_CONNECTION=sqlite');
@@ -89,7 +108,7 @@ foreach ([
     $bootstrapPath . '/cache',
 ] as $directory) {
     if (!is_dir($directory)) {
-        @mkdir($directory, 0777, true);
+        @mkdir($directory, 0750, true);
     }
 }
 
@@ -103,44 +122,55 @@ try {
 
     $kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
 
-    if ($hasExternalDb) {
-        $markerFile = '/tmp/.arunika_db_ready_' . md5($dbConnection . '|' . $dbHost . '|' . ($readEnv('DB_DATABASE') ?: $databaseUrl));
-        if (!file_exists($markerFile)) {
-            $kernel->bootstrap();
-            if (!Illuminate\Support\Facades\Schema::hasTable('users')) {
-                $lockAcquired = false;
-                $driver = Illuminate\Support\Facades\DB::getDriverName();
-                if ($driver === 'mysql') {
-                    try {
-                        Illuminate\Support\Facades\DB::select("SELECT GET_LOCK('arunika_master_seed', 30)");
-                        $lockAcquired = true;
-                    } catch (Throwable) {
-                        // Ignore if distributed lock is unsupported
-                    }
-                }
+    $markerKey = $hasExternalDb
+        ? ($dbConnection . '|' . $dbHost . '|' . ($readEnv('DB_DATABASE') ?: $databaseUrl))
+        : ('sqlite|' . $serverlessDatabase);
+    $markerFile = '/tmp/.arunika_db_ready_' . md5($markerKey);
+    if (!file_exists($markerFile)) {
+        $kernel->bootstrap();
+        if (!Illuminate\Support\Facades\Schema::hasTable('users')) {
+            $lockAcquired = false;
+            $driver = Illuminate\Support\Facades\DB::getDriverName();
+            if ($driver === 'mysql') {
                 try {
-                    if (!Illuminate\Support\Facades\Schema::hasTable('users')) {
-                        Illuminate\Support\Facades\Artisan::call('db:master-seed', ['--if-empty' => true]);
-                    }
-                } finally {
-                    if ($lockAcquired) {
-                        try {
-                            Illuminate\Support\Facades\DB::select("SELECT RELEASE_LOCK('arunika_master_seed')");
-                        } catch (Throwable) {
-                            // Ignore lock release failure
-                        }
+                    Illuminate\Support\Facades\DB::select("SELECT GET_LOCK('arunika_master_seed', 30)");
+                    $lockAcquired = true;
+                } catch (Throwable) {
+                    // Ignore if distributed lock is unsupported
+                }
+            }
+            try {
+                if (!Illuminate\Support\Facades\Schema::hasTable('users')) {
+                    Illuminate\Support\Facades\Artisan::call('db:master-seed', ['--if-empty' => true]);
+                }
+            } finally {
+                if ($lockAcquired) {
+                    try {
+                        Illuminate\Support\Facades\DB::select("SELECT RELEASE_LOCK('arunika_master_seed')");
+                    } catch (Throwable) {
+                        // Ignore lock release failure
                     }
                 }
             }
-            if (Illuminate\Support\Facades\Schema::hasTable('users')) {
-                @file_put_contents($markerFile, (string) time());
-            }
+        }
+        if (Illuminate\Support\Facades\Schema::hasTable('users') && !Illuminate\Support\Facades\Schema::hasTable('cache')) {
+            Illuminate\Support\Facades\Schema::create('cache', function (Illuminate\Database\Schema\Blueprint $t) {
+                $t->string('key')->primary();
+                $t->mediumText('value');
+                $t->integer('expiration');
+            });
+        }
+        if (Illuminate\Support\Facades\Schema::hasTable('users')) {
+            @file_put_contents($markerFile, (string) time());
         }
     }
 
     $response = $kernel->handle(
         $request = Illuminate\Http\Request::capture()
     );
+    if (function_exists('header_remove')) {
+        @header_remove('X-Powered-By');
+    }
     $response->send();
     $kernel->terminate($request, $response);
 } catch (Throwable $exception) {

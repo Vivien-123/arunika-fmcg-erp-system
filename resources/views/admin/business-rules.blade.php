@@ -167,13 +167,18 @@
         <form id="adminPasswordForm" method="POST" action="" class="p-5 space-y-3">
             @csrf
             <div>
+                <label class="block text-xs text-gray-600 font-semibold mb-1">Password MasterAdmin Saat Ini <span class="text-red-500">*</span></label>
+                <input type="password" id="adminCurrentPwd" name="current_admin_password" required placeholder="Verifikasi sandi MasterAdmin"
+                       class="w-full border border-gray-300 rounded px-3 py-2 text-xs focus:outline-none focus:border-[#714B67]">
+            </div>
+            <div>
                 <label class="block text-xs text-gray-600 font-semibold mb-1">Password Baru <span class="text-red-500">*</span></label>
-                <input type="password" id="adminNewPwd" name="new_password" required minlength="6" placeholder="Minimal 6 karakter"
+                <input type="password" id="adminNewPwd" name="new_password" required minlength="10" placeholder="Min. 10 karakter (huruf besar, kecil, angka)"
                        class="w-full border border-gray-300 rounded px-3 py-2 text-xs focus:outline-none focus:border-[#714B67]">
             </div>
             <div>
                 <label class="block text-xs text-gray-600 font-semibold mb-1">Konfirmasi Password Baru <span class="text-red-500">*</span></label>
-                <input type="password" id="adminNewPwdConfirm" name="new_password_confirmation" required minlength="6"
+                <input type="password" id="adminNewPwdConfirm" name="new_password_confirmation" required minlength="10"
                        class="w-full border border-gray-300 rounded px-3 py-2 text-xs focus:outline-none focus:border-[#714B67]">
             </div>
             <div class="flex justify-end gap-2 pt-2 border-t border-gray-100">
@@ -192,6 +197,7 @@ const ADMIN_USER_PWD_BASE = "{{ url('admin/users') }}/";
 function openAdminPasswordModal(userId, username) {
     document.getElementById('adminPwdUsername').textContent = username;
     document.getElementById('adminPasswordForm').action = ADMIN_USER_PWD_BASE + userId + '/password';
+    document.getElementById('adminCurrentPwd').value = '';
     document.getElementById('adminNewPwd').value = '';
     document.getElementById('adminNewPwdConfirm').value = '';
     document.getElementById('adminPasswordModal').classList.remove('hidden');

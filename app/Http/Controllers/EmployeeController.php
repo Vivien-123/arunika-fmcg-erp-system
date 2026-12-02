@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rules\Password;
 use App\Models\Employee;
 use App\Models\EmployeePrivateRecord;
 use App\Models\Department;
@@ -57,10 +58,26 @@ class EmployeeController extends Controller
         ];
 
         if ($request->input('account_mode') === 'new') {
+            $requestedRole = (string) $request->input('new_role', '');
+            if (!$user->isMasterAdmin() && in_array($requestedRole, ['MasterAdmin', 'Owner'], true)) {
+                AuditLog::record(
+                    'access_control',
+                    'employees.store',
+                    'privilege_escalation_blocked',
+                    $user->username ?? $user->email,
+                    "Role [{$user->role}] mencoba membuat akun dengan peran terlarang [{$requestedRole}] — diblokir."
+                );
+                abort(403, 'Hanya Master Admin yang berwenang membuat akun berhak MasterAdmin atau Owner.');
+            }
+
+            $allowedRoles = $user->isMasterAdmin()
+                ? 'Sales,Purchase,Warehouse,Finance,HR,Owner,MasterAdmin'
+                : 'Sales,Purchase,Warehouse,Finance,HR';
+
             $rules['new_username'] = 'required|string|alpha_dash|max:50|unique:users,username';
             $rules['new_email']    = 'required|email|max:150|unique:users,email';
-            $rules['new_role']     = 'required|in:Sales,Purchase,Warehouse,Finance,HR,Owner,MasterAdmin';
-            $rules['new_password'] = 'required|string|min:6';
+            $rules['new_role']     = "required|in:{$allowedRoles}";
+            $rules['new_password'] = ['required', 'string', Password::min(10)->letters()->mixedCase()->numbers()];
         }
 
         $validated = $request->validate($rules);
@@ -213,14 +230,21 @@ class EmployeeController extends Controller
         $request->validate(['employee_id' => 'required|string|exists:employees,id', 'document_type' => 'required|string', 'document_id' => 'required|string']);
 
         $employee = Employee::with('mappedUser')->findOrFail($request->employee_id);
+        $actor    = auth()->user();
 
         if (!$employee->canSignOff()) {
             $reason = $employee->status === 'Nonaktif' ? 'Pegawai berstatus Nonaktif (SR-18)' : ($employee->department_id !== 'D-WH' ? 'Bukan departemen Warehouse (SR-17)' : 'Tidak ada akun user aktif (SR-17)');
-            AuditLog::record($request->document_type, $request->document_id, 'sign_off_rejected', auth()->user()->username ?? 'system', "Sign-off ditolak: {$reason}", $employee->id);
+            AuditLog::record($request->document_type, $request->document_id, 'sign_off_rejected', $actor->username ?? 'system', "Sign-off ditolak: {$reason}", $employee->id);
             return response()->json(['allowed' => false, 'reason' => $reason], 422);
         }
 
-        AuditLog::record($request->document_type, $request->document_id, 'sign_off_authorized', auth()->user()->username ?? 'system', "Sign-off authorized for {$employee->name}", $employee->id);
+        if ($actor && $actor->role === 'Warehouse' && (int) $employee->mapped_user_id !== (int) $actor->id) {
+            $reason = 'Akun Warehouse hanya dapat menandatangani atas nama identitas pegawai miliknya sendiri (SR-17/SR-18).';
+            AuditLog::record('access_control', $employee->id, 'sign_off_impersonation_blocked', $actor->username ?? $actor->email, $reason, $employee->id);
+            return response()->json(['allowed' => false, 'reason' => $reason], 422);
+        }
+
+        AuditLog::record($request->document_type, $request->document_id, 'sign_off_authorized', $actor->username ?? 'system', "Sign-off authorized for {$employee->name}", $employee->id);
         return response()->json(['allowed' => true, 'employee' => ['id' => $employee->id, 'name' => $employee->name, 'department' => $employee->department_id, 'status' => $employee->status]]);
     }
 

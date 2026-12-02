@@ -1,8 +1,7 @@
 # PT Arunika Distribusi Cepat — ERP FMCG
-## Modul Sales & CRM — Kontribusi Penuh Anggota M01
-**Peran:** Product Owner, Project Manager & Business Analyst  
+## Sistem Informasi Terintegrasi (Laravel 10 + PHP 8.2+)
 **Referensi Desain Antarmuka:** Odoo Web Version 17.0 (Desktop Browser)  
-**Teknologi:** Node.js (Standard Library Server & REST API), HTML5, CSS3 Odoo Design System, Vanilla JS SPA.
+**Teknologi:** Laravel 10 (PHP 8.2+), Eloquent ORM, Blade + Tailwind CSS, SQLite (lokal) / MySQL-TiDB Cloud SSL (produksi Vercel).
 
 ---
 
@@ -60,15 +59,16 @@ php artisan serve
 
 Buka browser dan akses: `http://localhost:8000`
 
-### Login (password semua: `Demo2026!`)
+### Akun Uji Lintas-Peran
+Kata sandi awal *seeder* dibaca dari variabel lingkungan `APP_SEED_PASSWORD` saat menjalankan `php artisan db:master-seed` dan wajib segera dirotasi di lingkungan produksi melalui menu ganti kata sandi.
 
 | Username | Role |
 |----------|------|
 | `master_admin` | MasterAdmin (semua modul) |
 | `owner_user` | Owner (read-only semua modul) |
 | `sales_user` | Sales (Sales, CRM) |
-| `finance_user` | Finance (Accounting, Invoicing) |
-| `warehouse_mgr` | Warehouse (Inventory, Delivery) |
+| `finance_user` | Finance (Accounting, Invoicing, Reporting) |
+| `warehouse_mgr` | Warehouse (Inventory, Delivery, Reporting) |
 | `purchase_user` | Purchase (Purchase Orders) |
 | `hr_user` | HR (Employees) |
 
@@ -237,33 +237,33 @@ HASIL AKHIR CHECKSUM      : PASSED 100%
 ============================================================
 
 ```
-## 08. Rencana Deployment & Kebijakan Operasional (M4-W1-05)
+## 08. Arsitektur Deployment & Kebijakan Operasional
 
-Sesuai dengan ketentuan Batasan Teknis, Jadwal Target Mingguan, dan Deployment pada Handout §8 & §9, berikut adalah arsitektur dan strategi rilis aplikasi PT Arunika Distribusi Cepat:
+Sesuai dengan ketentuan Batasan Teknis, Jadwal Target Mingguan, dan Deployment pada Handout §8 & §9, berikut adalah arsitektur rilis resmi aplikasi Laravel 10 PT Arunika Distribusi Cepat:
 
 ### 1. Arsitektur & Platform Deployment
-- **Cloud Hosting Provider:** Render, Railway, atau Fly.io (Standard Node.js Runtime Environment).
-- **URL Publik Aplikasi:** `[https://arunika-fmcg-erp.onrender.com](https://arunika-fmcg-erp.onrender.com)` *(Contoh tautan rilis publik untuk dosen dan penguji)*.
-- **Persistensi Data:** Menggunakan penyimpanan file JSON lokal persisten (`data_store.json`) untuk memastikan seluruh mutasi dokumen (*Sales, Purchase, Inventory, Accounting*) tetap aman dan tersimpan utuh meskipun terjadi *restart* server atau *refresh* peramban.
+- **Cloud Hosting Provider:** Vercel Serverless (`vercel-php@0.7.3` melalui `api/index.php`) dengan opsi dukungan Docker/Render (`Dockerfile`, `render.yaml`).
+- **URL Publik Aplikasi:** `https://arunika-fmcg-erp-system.vercel.app`
+- **Persistensi Data:** Menggunakan basis data SQL eksternal terkelola (MySQL / TiDB Cloud dengan TLS/SSL lewat `database/cacert.pem`) untuk produksi persisten lintas-*redeploy*, serta SQLite lokal (`database/database.sqlite`, dikecualikan dari Git) untuk pengembangan dan pengujian.
 
 ### 2. Protokol Pemulihan Basis Data (Seed Reset & Fixture)
 Untuk memenuhi aturan pengujian independen di mana setiap skenario `T-xx` harus dimulai dari *clean baseline*:
-- Sistem dilengkapi mekanisme reset otomatis melalui fungsi `store.resetToSeed()`.
-- Menyediakan endpoint pengujian `POST /api/fixture/reset` untuk mengembalikan kondisi basis data seketika ke baseline awal (16 SKU produk, 880 unit total stok, dan saldo pembukaan akuntansi yang seimbang).
+- Sistem dilengkapi perintah Artisan `php artisan db:master-seed` untuk membangun ulang skema dan memulihkan *seed baseline* (16 SKU produk, 880 unit total stok, 15 akun COA, dan saldo pembukaan akuntansi berimbang Rp44.595.000).
 
-### 3. Kredensial Akun Uji Lintas-Peran (Multi-Role Test Accounts)
-Aplikasi menerapkan kontrol akses berbasis peran (*Role-Based Access Control*) yang memetakan identitas pegawai aktif (*Employee*) ke akun pengguna (*User Account*):
+### 3. Peran Akun Lintas-Modul (Multi-Role RBAC)
+Aplikasi menerapkan kontrol akses berbasis peran (*Role-Based Access Control*) yang memetakan identitas pegawai aktif (*Employee*) ke akun pengguna (*User Account*), dengan kata sandi *seeding* dikelola melalui `APP_SEED_PASSWORD` (dibagikan terpisah melalui saluran penilaian, tidak dicantumkan di repositori publik):
 
-| Username | Peran (*Role*) | Pegawai Terhubung (*Employee*) | Password Uji | Hak Akses & Cakupan Modul |
-| :--- | :--- | :--- | :--- | :--- |
-| `sales_user` | Sales | E04 (Dini Pratiwi) | `Demo2026!` | CRM Leads, Quotation, Sales Order, dan Manajemen Kontak Pelanggan. |
-| `sales_user2` | Sales | E05 (Farhan Saputra) | `Demo2026!` | CRM Leads, Quotation, Sales Order, dan Manajemen Kontak Pelanggan. |
-| `warehouse_mgr` | Warehouse | E01 (Sari Prameswari) | `Demo2026!` | Stock Overview, Validasi Delivery Order / Goods Receipt, Transfer Antar Gudang. |
-| `warehouse_user` | Warehouse | E02 (Arif Maulana) | `Demo2026!` | Operasional gudang harian dan entry data fisik barang masuk. |
-| `purchase_user` | Purchase | E07 (Rita Kusuma) | `Demo2026!` | Permintaan Pembelian (RFQ), Purchase Order, dan Katalog Vendor Pricelist. |
-| `finance_user` | Finance | E06 (Made Wirawan) | `Demo2026!` | Customer Invoice, Vendor Bill, Register Payment, General Ledger. |
-| `hr_user` | HR | E08 (Melati Yusuf) | `Demo2026!` | Direktori Karyawan, Manajemen Departemen, dan Proteksi Data Privat (T-28). |
-| `owner_user` | Owner | *Executive Access* | `Demo2026!` | Dashboard Operasional Eksekutif (KPI Total Stok, AR/AP, Bank) & Full Audit Log. |
+| Username | Peran (*Role*) | Pegawai Terhubung (*Employee*) | Hak Akses & Cakupan Modul |
+| :--- | :--- | :--- | :--- |
+| `sales_user` | Sales | E04 (Dini Pratiwi) | CRM Leads, Quotation, Sales Order, dan Manajemen Kontak Pelanggan (plafon awal dibatasi SoD). |
+| `sales_user2` | Sales | E05 (Farhan Saputra) | CRM Leads, Quotation, Sales Order, dan Manajemen Kontak Pelanggan. |
+| `warehouse_mgr` | Warehouse | E01 (Sari Prameswari) | Stock Overview, Validasi Delivery Order / Goods Receipt (*self sign-off*), Transfer Antar Gudang, Dashboard. |
+| `warehouse_user` | Warehouse | E02 (Arif Maulana) | Operasional gudang harian dan *self sign-off* barang masuk/keluar. |
+| `purchase_user` | Purchase | E07 (Rita Kusuma) | Permintaan Pembelian (RFQ), Purchase Order, dan Katalog Vendor Pricelist. |
+| `finance_user` | Finance | E06 (Made Wirawan) | Customer Invoice, Vendor Bill, Register Payment, General Ledger, Dashboard. |
+| `hr_user` | HR | E08 (Melati Yusuf) | Direktori Karyawan, Manajemen Departemen, dan Proteksi Data Privat (T-28). |
+| `owner_user` | Owner | *Executive Access* | Mode baca-saja (*view-only*) seluruh modul operasional, Dashboard & Full Audit Log. |
+| `master_admin` | MasterAdmin | *System Admin* | Pengelolaan penuh sistem, Business Rules configurator, dan Audit Trail. |
 ---
 
 
@@ -308,9 +308,9 @@ This repository contains the source code for the **Arunika FMCG ERP System** pro
 
 | Target | Platform | Details |
 | :--- | :--- | :--- |
-| **Public URL** | Render / Railway / Fly.io | Standard PHP/Laravel runtime; accessible to graders without VPN |
+| **Public URL** | Vercel (`vercel-php@0.7.3`) | `https://arunika-fmcg-erp-system.vercel.app` |
 | **Database reset** | `php artisan db:master-seed` | Restores clean §4 baseline for independent test-case execution |
-| **Credentials** | See Section 8 credential table | All test accounts: password `Demo2026!` |
+| **Credentials** | Managed via `APP_SEED_PASSWORD` | Kredensial uji dibagikan terpisah melalui saluran penilaian dan tidak dicantumkan di repositori |
 
 ---
 
@@ -535,4 +535,4 @@ php artisan m2:w3-checkpoint
 # DatabaseSeeder.php: Artisan::call('db:master-seed') — single source of truth
 ```
 
-Seluruh credential test tersedia di Section 8 README. Password: `Demo2026!`
+Kredensial akun uji dibagikan melalui saluran penilaian resmi dan dikelola menggunakan variabel lingkungan `APP_SEED_PASSWORD` (bukan kata sandi produksi).

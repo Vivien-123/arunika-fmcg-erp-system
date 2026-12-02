@@ -86,9 +86,9 @@ class User extends Authenticatable
             'Sales'      => ['Sales', 'CRM'],
             'CRM'        => ['Sales', 'CRM'],
             'Purchase'   => ['Purchase', 'Inventory'],
-            'Warehouse'  => ['Inventory'],
+            'Warehouse'  => ['Inventory', 'Reporting'],
             'Finance'    => ['Accounting', 'Invoicing', 'Reporting'],
-            'HR'         => ['Employees', 'Reporting'],
+            'HR'         => ['Employees'],
         ];
 
         return $map[$this->role] ?? [];

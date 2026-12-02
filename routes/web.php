@@ -55,7 +55,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ── Operational Dashboard (F-20, S-17, SR-19) ──────────────────────
-    Route::middleware('role:Finance,HR,Owner,MasterAdmin')->group(function () {
+    Route::middleware('role:Finance,Warehouse,Owner,MasterAdmin')->group(function () {
     Route::get('/reporting/dashboard', function () {
         $stocks      = \App\Models\OpeningStock::with('product')->orderBy('variant_sku')->get();
         $totalOnHand = $stocks->sum('company_total');
@@ -82,8 +82,10 @@ Route::middleware(['auth'])->group(function () {
         $draftInvoiceCount = \App\Models\Invoice::where('status', 'draft')->count();
         $draftInvoiceValue = \App\Models\Invoice::where('status', 'draft')->sum('gross_amount');
 
-        // Recent audit logs
-        $recentLogs = \App\Models\AuditLog::orderByDesc('acted_at')->limit(6)->get();
+        // Recent audit logs — hanya di-query untuk peran yang berwenang melihat audit log
+        $recentLogs = auth()->user()->canViewAuditLog()
+            ? \App\Models\AuditLog::orderByDesc('acted_at')->limit(6)->get()
+            : collect();
 
         // Recent deliveries and receipts
         $recentDeliveries = \App\Models\Delivery::orderByDesc('created_at')->limit(5)->get();
@@ -234,8 +236,12 @@ Route::middleware(['auth'])->group(function () {
             ['id'=>'T-35','module'=>'M4','name'=>'PO00007 Related Docs & Smart Buttons (F-21)','category'=>'Audit & Idempotency','status'=>'pass'],
             ['id'=>'T-36','module'=>'M4','name'=>'Receipt Re-validate Idempotent (SR-16)','category'=>'Audit & Idempotency','status'=>'pass'],
         ];
-        $tests = array_map(static function (array $test): array {
-            $test['status'] = 'not_run';
+        $resultsPath = storage_path('app/regression_results.json');
+        $savedResults = is_file($resultsPath)
+            ? (json_decode((string) file_get_contents($resultsPath), true)['tests'] ?? [])
+            : [];
+        $tests = array_map(static function (array $test) use ($savedResults): array {
+            $test['status'] = $savedResults[$test['id']] ?? 'not_run';
             return $test;
         }, $tests);
         $tests = collect($tests);

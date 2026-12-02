@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use App\Models\AuditLog;
 use App\Models\User;
 
@@ -32,9 +34,28 @@ class AuthController extends Controller
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
+            try {
+                AuditLog::record(
+                    'access_control',
+                    $input,
+                    'login_throttled',
+                    $input,
+                    "Login diblokir sementara ({$seconds}s) untuk [{$input}] dari IP [{$request->ip()}]"
+                );
+            } catch (\Throwable $e) {
+                Log::error('[AuditLog] Gagal mencatat login_throttled: ' . $e->getMessage());
+            }
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => "Terlalu banyak percobaan login gagal. Coba lagi dalam {$seconds} detik.",
+                ], 429);
+            }
+
             return back()
                 ->withErrors(['username' => "Terlalu banyak percobaan login gagal. Coba lagi dalam {$seconds} detik."])
-                ->onlyInput('username');
+                ->onlyInput('username')
+                ->setStatusCode(429);
         }
 
         $field = filter_var($input, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
@@ -52,23 +73,35 @@ class AuthController extends Controller
             $actor  = $user->username ?? $user->email ?? 'unknown';
             $role   = $user->role ?? 'unknown';
 
-            // Audit log — wrap in try/catch so a DB error never blocks login
+            // Audit log — wrap in try/catch with stderr fallback so DB error is never silently swallowed
             try {
                 AuditLog::record(
                     'access_control',
                     $actor,
                     'login',
                     $actor,
-                    "User [{$actor}] role [{$role}] logged in"
+                    "User [{$actor}] role [{$role}] logged in from IP [{$request->ip()}]"
                 );
-            } catch (\Throwable) {
-                // non-critical — continue login
+            } catch (\Throwable $e) {
+                Log::error('[AuditLog] Gagal mencatat login: ' . $e->getMessage());
             }
 
             return redirect()->intended(route('home'));
         }
 
         RateLimiter::hit($throttleKey, 60);
+
+        try {
+            AuditLog::record(
+                'access_control',
+                $input,
+                'login_failed',
+                $input,
+                "Percobaan login gagal untuk [{$input}] dari IP [{$request->ip()}]"
+            );
+        } catch (\Throwable $e) {
+            Log::error('[AuditLog] Gagal mencatat login_failed: ' . $e->getMessage());
+        }
 
         return back()
             ->withErrors(['username' => 'Username atau password salah.'])
@@ -81,7 +114,7 @@ class AuthController extends Controller
         $user  = Auth::user();
         $actor = $user ? ($user->username ?? $user->email ?? 'unknown') : 'unknown';
 
-        // Audit BEFORE invalidating session, wrapped so it never blocks logout
+        // Audit BEFORE invalidating session, wrapped with stderr fallback
         if ($user) {
             try {
                 AuditLog::record(
@@ -91,8 +124,8 @@ class AuthController extends Controller
                     $actor,
                     "User [{$actor}] logged out"
                 );
-            } catch (\Throwable) {
-                // non-critical — continue logout
+            } catch (\Throwable $e) {
+                Log::error('[AuditLog] Gagal mencatat logout: ' . $e->getMessage());
             }
         }
 
@@ -110,11 +143,11 @@ class AuthController extends Controller
     {
         $request->validate([
             'current_password' => 'required|string',
-            'new_password'     => 'required|string|min:6|confirmed',
+            'new_password'     => ['required', 'string', 'confirmed', Password::min(10)->letters()->mixedCase()->numbers()],
         ], [
             'current_password.required' => 'Password saat ini wajib diisi.',
             'new_password.required'     => 'Password baru wajib diisi.',
-            'new_password.min'          => 'Password baru minimal 6 karakter.',
+            'new_password.min'          => 'Password baru minimal 10 karakter dengan kombinasi huruf besar, huruf kecil, dan angka.',
             'new_password.confirmed'    => 'Konfirmasi password baru tidak cocok.',
         ]);
 
@@ -127,6 +160,7 @@ class AuthController extends Controller
 
         $user->password = $request->new_password;
         $user->save();
+        $request->session()->regenerateToken();
 
         $actor = $user->username ?? $user->email;
         AuditLog::record(
@@ -141,7 +175,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Ganti password user mana saja (khusus MasterAdmin).
+     * Ganti password user mana saja (khusus MasterAdmin + verifikasi sandi admin).
      */
     public function adminUpdatePassword(Request $request, int $id)
     {
@@ -150,12 +184,18 @@ class AuthController extends Controller
         }
 
         $request->validate([
-            'new_password' => 'required|string|min:6|confirmed',
+            'current_admin_password' => 'required|string',
+            'new_password'           => ['required', 'string', 'confirmed', Password::min(10)->letters()->mixedCase()->numbers()],
         ], [
-            'new_password.required'  => 'Password baru wajib diisi.',
-            'new_password.min'       => 'Password baru minimal 6 karakter.',
-            'new_password.confirmed' => 'Konfirmasi password baru tidak cocok.',
+            'current_admin_password.required' => 'Password MasterAdmin saat ini wajib diisi untuk verifikasi.',
+            'new_password.required'           => 'Password baru wajib diisi.',
+            'new_password.min'                => 'Password baru minimal 10 karakter dengan kombinasi huruf besar, huruf kecil, dan angka.',
+            'new_password.confirmed'          => 'Konfirmasi password baru tidak cocok.',
         ]);
+
+        if (!Hash::check($request->current_admin_password, Auth::user()->password)) {
+            return back()->withErrors(['current_admin_password' => 'Password MasterAdmin saat ini tidak sesuai.']);
+        }
 
         $target = User::findOrFail($id);
         $target->password = $request->new_password;

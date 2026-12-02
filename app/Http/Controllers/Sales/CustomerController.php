@@ -90,16 +90,21 @@ class CustomerController extends Controller
             abort(403, 'Role Anda tidak memiliki izin menambah pelanggan.');
         }
 
+        $creditLimitRule = $user->role === 'Sales'
+            ? 'required|integer|min:0|max:1000000'
+            : 'required|integer|min:0';
+
         $validated = $request->validate([
             'name'          => 'required|string|max:150',
             'city'          => 'required|string|max:80',
-            'credit_limit'  => 'required|integer|min:0',
+            'credit_limit'  => $creditLimitRule,
             'payment_terms' => 'required|in:Tunai,14 hari,30 hari',
         ], [
             'name.required'          => 'Nama pelanggan wajib diisi.',
             'city.required'          => 'Kota wajib diisi.',
             'credit_limit.required'  => 'Batas kredit wajib diisi.',
             'credit_limit.min'       => 'Batas kredit tidak boleh negatif.',
+            'credit_limit.max'       => 'Plafon kredit awal oleh Sales maksimal Rp1.000.000; batas lebih tinggi wajib ditetapkan Finance atau MasterAdmin (SoD SR-11).',
             'payment_terms.in'       => 'Termin pembayaran harus Tunai, 14 hari, atau 30 hari.',
         ]);
 

@@ -35,6 +35,10 @@ $kernel = $app->make(Kernel::class);
 
 $response = $kernel->handle(
     $request = Request::capture()
-)->send();
+);
+if (function_exists('header_remove')) {
+    @header_remove('X-Powered-By');
+}
+$response->send();
 
 $kernel->terminate($request, $response);

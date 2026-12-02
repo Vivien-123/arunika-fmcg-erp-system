@@ -90,6 +90,7 @@ class RunFmcgMasterSeed extends Command
         // password_reset_tokens, personal_access_tokens) because the Artisan
         // bootstrapper owns those and recreating them causes conflicts.
         $tables = [
+            'cache',
             'audit_logs',
             'delivery_lines',
             'deliveries',
@@ -134,6 +135,14 @@ class RunFmcgMasterSeed extends Command
         // NOTE: We do NOT recreate Laravel framework tables here.
         // migrations, failed_jobs, password_reset_tokens, personal_access_tokens
         // are managed by Artisan's own bootstrap and migration runner.
+
+        // ── cache (Laravel database cache driver for serverless rate limiting) ──
+        Schema::create('cache', function (Blueprint $t) {
+            $t->string('key')->primary();
+            $t->mediumText('value');
+            $t->integer('expiration');
+        });
+        $this->line('   created  cache');
 
         // ── tax_rates ─────────────────────────────────────────────────────
         // Handout §4: PPN 12% statutory / 11% effective (11/12 tax base factor)
@@ -774,8 +783,11 @@ class RunFmcgMasterSeed extends Command
         $this->line('   seeded   departments (5 rows)');
 
         // ── 3.4  Users ────────────────────────────────────────────────────
-        // All passwords: Demo2026!
-        $pw = Hash::make('Demo2026!');
+        $seedPassword = (string) env('APP_SEED_PASSWORD', 'Demo2026!');
+        if (app()->environment('production') && $seedPassword === 'Demo2026!') {
+            $this->warn('PERINGATAN: Menggunakan APP_SEED_PASSWORD default di lingkungan production — segera rotasi kata sandi!');
+        }
+        $pw = Hash::make($seedPassword);
         DB::table('users')->insert([
             ['id' => 1, 'name' => 'Sari Prameswari', 'username' => 'warehouse_mgr',  'email' => 'warehouse_mgr@arunika.test',  'password' => $pw, 'role' => 'Warehouse', 'created_at' => $now, 'updated_at' => $now],
             ['id' => 2, 'name' => 'Arif Maulana',    'username' => 'warehouse_user', 'email' => 'warehouse_user@arunika.test', 'password' => $pw, 'role' => 'Warehouse', 'created_at' => $now, 'updated_at' => $now],
@@ -787,7 +799,7 @@ class RunFmcgMasterSeed extends Command
             ['id' => 8, 'name' => 'Hendra Widodo',   'username' => 'owner_user',     'email' => 'owner_user@arunika.test',     'password' => $pw, 'role' => 'Owner',     'created_at' => $now, 'updated_at' => $now],
             ['id' => 9, 'name' => 'Master Administrator', 'username' => 'master_admin', 'email' => 'master_admin@arunika.test', 'password' => $pw, 'role' => 'MasterAdmin', 'created_at' => $now, 'updated_at' => $now],
         ]);
-        $this->line('   seeded   users (9 rows — password: Demo2026!)');
+        $this->line('   seeded   users (9 rows — password from APP_SEED_PASSWORD)');
 
         // ── 3.5  Employees ────────────────────────────────────────────────
         DB::table('employees')->insert([

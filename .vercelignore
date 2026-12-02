@@ -1,3 +1,5 @@
 storage/logs/*
 .env
 .env.*
+/vendor
+database/database.sqlite

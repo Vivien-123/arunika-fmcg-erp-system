@@ -39,6 +39,7 @@ class RunFullRegressionTests extends Command
     private int  $fail  = 0;
     private bool $stop  = false;
     private int  $sectionFail = 0;
+    private array $results = [];
 
     // Cross-test state
     private string $soId      = '';
@@ -791,6 +792,7 @@ class RunFullRegressionTests extends Command
             $this->line("     EXCEPTION [{$id}]: " . $e->getMessage());
         }
         $result = $this->fail === $before ? 'PASS' : 'FAIL';
+        $this->results[$id] = strtolower($result);
         $this->line("  {$result}: {$id}");
         if ($this->fail !== $before) $this->sectionFail++;
     }
@@ -850,5 +852,15 @@ class RunFullRegressionTests extends Command
         }
         $this->line('  ══════════════════════════════════════════════════════');
         $this->line('');
+
+        @file_put_contents(
+            storage_path('app/regression_results.json'),
+            json_encode([
+                'executed_at' => now()->toIso8601String(),
+                'pass_assertions' => $this->pass,
+                'fail_assertions' => $this->fail,
+                'tests' => $this->results,
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
+        );
     }
 }

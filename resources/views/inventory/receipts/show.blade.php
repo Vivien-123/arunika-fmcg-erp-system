@@ -137,15 +137,23 @@
             <div class="flex items-center gap-3 flex-wrap">
                 <div>
                     <label class="block text-xs font-medium text-gray-600 mb-1">Employee Warehouse Aktif <span class="text-red-500">*</span></label>
+                    @php
+                        $ownEmp = auth()->user()->employee;
+                        $validatorList = auth()->user()->isMasterAdmin()
+                            ? $employees
+                            : $employees->filter(fn($e) => $ownEmp && $e->id === $ownEmp->id);
+                    @endphp
                     <select name="validator_employee_id" required
                         class="text-xs border border-gray-300 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#714B67]">
+                        @if(auth()->user()->isMasterAdmin())
                         <option value="">-- Pilih Validator --</option>
-                        @foreach($employees as $emp)
-                        <option value="{{ $emp->id }}" @selected(old('validator_employee_id') == $emp->id)>{{ $emp->id }} — {{ $emp->name }} ({{ $emp->job_title }})</option>
+                        @endif
+                        @foreach($validatorList as $emp)
+                        <option value="{{ $emp->id }}" @selected(old('validator_employee_id', $ownEmp?->id) == $emp->id)>{{ $emp->id }} — {{ $emp->name }} ({{ $emp->job_title }})</option>
                         @endforeach
                     </select>
-                    @if($employees->isEmpty())
-                    <p class="text-xs text-red-500 mt-1">⚠️ Tidak ada employee Warehouse Aktif.</p>
+                    @if($validatorList->isEmpty())
+                    <p class="text-xs text-red-500 mt-1">⚠️ Akun Anda tidak tertaut ke pegawai Warehouse Aktif.</p>
                     @endif
                 </div>
                 <div class="mt-4">

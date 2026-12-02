@@ -340,17 +340,19 @@
     <div class="flex-1 flex flex-col min-w-0">
 
         {{-- Page header bar (breadcrumb + actions) --}}
-        <div class="bg-white border-b border-gray-100 px-6 py-2 flex items-center gap-3 min-w-0 min-h-[40px]">
-            <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+        <div class="bg-white border-b border-gray-100 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 min-w-0 min-h-[40px]">
+            <div class="flex items-center flex-wrap gap-1.5 text-xs text-gray-400">
                 <a href="{{ route('home') }}" class="hover:text-[#714B67] transition">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                 </a>
                 @yield('breadcrumb')
             </div>
-            @hasSection('view_switcher')
-            <div class="flex border border-gray-200 rounded-md overflow-hidden text-xs shrink-0">@yield('view_switcher')</div>
-            @endif
-            <div class="flex items-center gap-2 flex-1 min-w-0 justify-end">@yield('control_panel_extra')</div>
+            <div class="flex items-center flex-wrap gap-2 ml-auto justify-end">
+                @hasSection('view_switcher')
+                <div class="flex border border-gray-200 rounded-md overflow-hidden text-xs shrink-0">@yield('view_switcher')</div>
+                @endif
+                @yield('control_panel_extra')
+            </div>
         </div>
 
         {{-- Status bar --}}
@@ -414,11 +416,11 @@
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Password Baru <span class="text-red-500">*</span></label>
-                <input type="password" name="new_password" required minlength="6" placeholder="Minimal 6 karakter" class="form-input w-full text-xs" autocomplete="new-password">
+                <input type="password" name="new_password" required minlength="10" placeholder="Min. 10 karakter (huruf besar, kecil, angka)" class="form-input w-full text-xs" autocomplete="new-password">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Konfirmasi Password Baru <span class="text-red-500">*</span></label>
-                <input type="password" name="new_password_confirmation" required minlength="6" class="form-input w-full text-xs" autocomplete="new-password">
+                <input type="password" name="new_password_confirmation" required minlength="10" class="form-input w-full text-xs" autocomplete="new-password">
             </div>
             <div class="pt-2 flex justify-end gap-2 border-t border-gray-100">
                 <button type="button" onclick="closeChangePasswordModal()" class="btn-secondary text-xs">Batal</button>

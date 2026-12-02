@@ -55,9 +55,10 @@ class InventoryService
 
     /**
      * SR-17/18: Validate employee can sign off.
-     * Must be: Active status, Warehouse department (D-WH), has mapped user.
+     * Must be: Active status, Warehouse department (D-WH), has mapped user,
+     * and (when actorUser is supplied & not MasterAdmin) matches the logged-in user's mapped employee.
      */
-    public function validateSignOff(string $employeeId): void
+    public function validateSignOff(string $employeeId, ?string $actorUser = null): void
     {
         $employee = Employee::find($employeeId);
         if (!$employee) {
@@ -77,6 +78,23 @@ class InventoryService
             throw new \RuntimeException(
                 "SR-17: Employee {$employee->name} tidak memiliki mapped user account."
             );
+        }
+        if ($actorUser !== null && $actorUser !== '') {
+            $actor = \App\Models\User::where('username', $actorUser)
+                ->orWhere('email', $actorUser)
+                ->first();
+            if ($actor && !$actor->isMasterAdmin() && (int) $employee->mapped_user_id !== (int) $actor->id) {
+                AuditLog::record(
+                    'access_control',
+                    $employeeId,
+                    'sign_off_impersonation_blocked',
+                    $actorUser,
+                    "Akun [{$actorUser}] mencoba melakukan sign-off atas nama pegawai lain [{$employeeId} — {$employee->name}] — diblokir (SR-17/SR-18)."
+                );
+                throw new \RuntimeException(
+                    "SR-17/SR-18: Akun {$actorUser} hanya dapat melakukan sign-off atas nama identitas pegawai miliknya sendiri."
+                );
+            }
         }
     }
 
@@ -159,8 +177,8 @@ class InventoryService
                 throw new \RuntimeException("Delivery {$deliveryId} sudah Done.");
             }
 
-            // SR-17/18: validate sign-off
-            $this->validateSignOff($signingEmployeeId);
+            // SR-17/18: validate sign-off & session identity binding
+            $this->validateSignOff($signingEmployeeId, $actorUser);
             $employee = Employee::find($signingEmployeeId);
 
             $idempotencyKey = md5("delivery_done|{$deliveryId}|{$actorUser}");
@@ -204,14 +222,22 @@ class InventoryService
                 }
 
                 // SR-09/SR-07: FEFO lot picking for lot-tracked SKUs.
-                // SR-09: expired lots are skipped (dilarang dikirim), not blocking
-                // the entire delivery — the system picks from the next valid lot.
-                $lotId       = null;
-                $lots        = ProductLot::fefoLotsFor($line->variant_sku, $delivery->source_location)
-                    ->filter(fn($lot) => !$lot->expiry_date->isPast());
+                // Determine whether SKU is lot-tracked BEFORE filtering out expired lots so that
+                // a lot-tracked SKU with 100% expired lots is strictly blocked (SR-09).
+                $lotId        = null;
+                $isLotTracked = ProductLot::where('variant_sku', $line->variant_sku)->exists();
                 $lotsToDeduct = [];
 
-                if ($lots->count() > 0) {
+                if ($isLotTracked) {
+                    $lots = ProductLot::fefoLotsFor($line->variant_sku, $delivery->source_location)
+                        ->filter(fn($lot) => !$lot->expiry_date->isPast());
+
+                    if ($lots->isEmpty()) {
+                        throw new \RuntimeException(
+                            "SR-09: Pengiriman {$line->variant_sku} dari {$delivery->source_location} diblokir karena seluruh lot telah kedaluwarsa atau kosong."
+                        );
+                    }
+
                     // SR-07: multi-lot FEFO allocation — drain lots in expiry order
                     $remaining = $doneQty;
                     foreach ($lots as $lot) {
@@ -401,7 +427,7 @@ class InventoryService
             }
 
             // SR-17/18
-            $this->validateSignOff($signingEmployeeId);
+            $this->validateSignOff($signingEmployeeId, $actorUser);
             $employee = Employee::find($signingEmployeeId);
 
             $idempotencyKey = md5("receipt_done|{$receiptId}|{$actorUser}");

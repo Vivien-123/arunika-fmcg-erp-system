@@ -20,6 +20,8 @@
             <input type="text" id="testSearch" oninput="applyTestFilters()" placeholder="Cari skenario..." class="filter-input w-48">
             <select id="testStatus" onchange="applyTestFilters()" class="filter-input">
                 <option value="">Semua status</option>
+                <option value="pass">Lulus</option>
+                <option value="fail">Gagal</option>
                 <option value="not_run">Belum dijalankan</option>
             </select>
             <select id="testGroup" onchange="applyTestFilters()" class="filter-input">
@@ -39,8 +41,13 @@
         </div>
     </div>
 
+    @php
+        $executed = $passed + $failed + $blocked;
+        $pending  = max(0, $total - $executed);
+    @endphp
+
     {{-- KPI cards --}}
-    <div class="grid grid-cols-4 gap-3 mb-5">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <div class="panel px-4 py-3">
             <p class="text-[10px] text-gray-400 uppercase font-bold tracking-wide">Lulus</p>
             <p class="text-3xl font-bold text-green-600 mt-1 tnum">{{ $passed }}</p>
@@ -55,18 +62,20 @@
         </div>
         <div class="panel px-4 py-3">
             <p class="text-[10px] text-gray-400 uppercase font-bold tracking-wide">Belum dijalankan</p>
-            <p class="text-3xl font-bold text-gray-400 mt-1 tnum">{{ $total - $passed }}</p>
+            <p class="text-3xl font-bold text-gray-400 mt-1 tnum">{{ $pending }}</p>
         </div>
     </div>
 
     {{-- Progress --}}
     <div class="panel px-5 py-4 mb-5">
         <div class="flex items-center justify-between mb-2">
-            <span class="text-sm font-semibold text-gray-700">{{ $total }} skenario menunggu pengujian</span>
-            <span class="text-xs text-gray-400">{{ $passed }} / {{ $total }} dijalankan</span>
+            <span class="text-sm font-semibold text-gray-700">
+                {{ $pending === 0 ? "Seluruh {$total} skenario telah diuji" : "{$pending} dari {$total} skenario menunggu pengujian" }}
+            </span>
+            <span class="text-xs text-gray-400">{{ $executed }} / {{ $total }} dijalankan</span>
         </div>
         <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
-            <div class="h-full bg-[#714B67] rounded-full transition-all duration-500" style="width: {{ round($passed/$total*100) }}%"></div>
+            <div class="h-full bg-[#714B67] rounded-full transition-all duration-500" style="width: {{ $total > 0 ? round($executed / $total * 100) : 0 }}%"></div>
         </div>
     </div>
 

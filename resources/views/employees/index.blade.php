@@ -376,8 +376,13 @@
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-gray-600 mb-1">Role <span class="text-red-500">*</span></label>
+                        @php
+                            $roleOptions = auth()->user()->isMasterAdmin()
+                                ? ['Warehouse','Sales','Purchase','Finance','HR','Owner','MasterAdmin']
+                                : ['Warehouse','Sales','Purchase','Finance','HR'];
+                        @endphp
                         <select name="new_role" class="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white">
-                            @foreach(['Warehouse','Sales','Purchase','Finance','HR','Owner'] as $r)
+                            @foreach($roleOptions as $r)
                             <option value="{{ $r }}" @selected(old('new_role')===$r)>{{ $r }}</option>
                             @endforeach
                         </select>

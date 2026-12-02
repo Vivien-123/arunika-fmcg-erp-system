@@ -30,7 +30,10 @@
             </div>
             <div>
                 <label class="block text-xs font-semibold text-gray-600 mb-1">Credit Limit (Rp) <span class="text-red-500">*</span></label>
-                <input type="number" id="qcLimit" value="1500000" min="0" step="50000" required class="form-input w-full text-xs">
+                <input type="number" id="qcLimit" value="{{ auth()->user()->role === 'Sales' ? 1000000 : 1500000 }}" min="0" @if(auth()->user()->role === 'Sales') max="1000000" @endif step="50000" required class="form-input w-full text-xs">
+                @if(auth()->user()->role === 'Sales')
+                <p class="text-[10px] text-amber-600 mt-1">Sales maksimal menetapkan plafon awal Rp1.000.000 (kenaikan limit disetujui Finance).</p>
+                @endif
             </div>
             <div class="pt-2 flex justify-end gap-2 border-t border-gray-100">
                 <button type="button" onclick="closeQuickCustomerModal()" class="btn-secondary text-xs">Batal</button>
