@@ -43,16 +43,30 @@ if ($hasExternalDb) {
     $_SERVER['DB_DATABASE'] = $serverlessDatabase;
 }
 
+$rawHost = $_SERVER['HTTP_X_FORWARDED_HOST']
+    ?? $_SERVER['HTTP_HOST']
+    ?? $readEnv('VERCEL_PROJECT_PRODUCTION_URL')
+    ?? $readEnv('VERCEL_URL');
+$host = trim(explode(',', (string) $rawHost)[0]);
+$host = preg_replace('#^https?://#i', '', $host);
+if ($host === '') {
+    $host = 'arunika-fmcg-erp-system-seven.vercel.app';
+}
+$appUrl = $readEnv('APP_URL');
+if ($appUrl === '') {
+    $appUrl = 'https://' . $host;
+}
+
 putenv('APP_STORAGE=/tmp');
 putenv('VIEW_COMPILED_PATH=/tmp');
-putenv('APP_URL=https://arunika-fmcg-erp-system-seven.vercel.app');
+putenv('APP_URL=' . $appUrl);
 $_ENV['APP_STORAGE'] = '/tmp';
 $_ENV['VIEW_COMPILED_PATH'] = '/tmp';
-$_ENV['APP_URL'] = 'https://arunika-fmcg-erp-system-seven.vercel.app';
-$_SERVER['APP_URL'] = 'https://arunika-fmcg-erp-system-seven.vercel.app';
+$_ENV['APP_URL'] = $appUrl;
+$_SERVER['APP_URL'] = $appUrl;
 $_SERVER['HTTPS'] = 'on';
 $_SERVER['REQUEST_SCHEME'] = 'https';
-$_SERVER['HTTP_HOST'] = 'arunika-fmcg-erp-system-seven.vercel.app';
+$_SERVER['HTTP_HOST'] = $host;
 
 foreach ([
     __DIR__ . '/../bootstrap/cache/packages.php',
